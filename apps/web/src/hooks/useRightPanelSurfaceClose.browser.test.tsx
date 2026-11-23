@@ -10,10 +10,15 @@ const fixture = vi.hoisted(() => ({
   confirm: (_labels: readonly string[]): Promise<boolean> => Promise.resolve(false),
   allowed: new Set<string>(),
   sessions: new Map<string, string>(),
+  runningTerminalIds: ["term-1"] as string[],
   failClose: false,
 }));
 vi.mock("../lib/terminalCloseConfirm", () => ({
   confirmTerminalClose: (labels: readonly string[]) => fixture.confirm(labels),
+  resolveRunningTerminalIdsForClose: async (input: {
+    readonly terminalIds: readonly string[];
+    readonly knownRunningTerminalIds: readonly string[];
+  }) => input.terminalIds.filter((id) => input.knownRunningTerminalIds.includes(id)),
 }));
 vi.mock("../components/ChatView.logic", () => ({
   agentControlledBrowserCloseConfirmation: () => null,
@@ -38,7 +43,10 @@ vi.mock("../state/entities", () => ({
   useProject: () => null,
   readThreadShell: () => null,
 }));
-vi.mock("../state/terminalSessions", () => ({ useKnownTerminalSessions: () => null }));
+vi.mock("../state/terminalSessions", () => ({
+  useKnownTerminalSessions: () => null,
+  useThreadRunningTerminalIds: () => fixture.runningTerminalIds,
+}));
 vi.mock("../composerDraftStore", async () => {
   const Schema = await import("effect/Schema");
   return {
@@ -71,6 +79,7 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
 function setup(mode: "single" | "all") {
   fixture.allowed = new Set(["environment-a", "environment-b"]);
   fixture.sessions = new Map();
+  fixture.runningTerminalIds = ["term-1"];
   fixture.failClose = false;
   useRightPanelStore.setState({ byThreadKey: {} });
   useTerminalUiStateStore.setState({ terminalUiStateByThreadKey: {} });
@@ -154,5 +163,21 @@ it.each([
     expect(
       useRightPanelStore.getState().byThreadKey[scopedThreadKey(other)]?.surfaces,
     ).toHaveLength(1);
+  },
+);
+
+it.each(["single", "all"] as const)(
+  "closes %s terminal surface immediately without confirmation when no process is running",
+  async (mode) => {
+    const { original, Harness } = setup(mode);
+    fixture.runningTerminalIds = [];
+    const confirmSpy = vi.fn(() => Promise.resolve(false));
+    fixture.confirm = confirmSpy;
+    await using screen = await render(<Harness threadRef={original} />);
+    await screen.getByRole("button").click();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, original).surfaces,
+    ).toEqual([]);
   },
 );

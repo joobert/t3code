@@ -239,6 +239,17 @@ export const TerminalCloseInput = Schema.Struct({
 });
 export type TerminalCloseInput = typeof TerminalCloseInput.Type;
 
+export const TerminalRunningSubprocessesInput = Schema.Struct({
+  ...TerminalThreadInput.fields,
+  terminalIds: Schema.optional(Schema.Array(TerminalIdSchema)),
+});
+export type TerminalRunningSubprocessesInput = typeof TerminalRunningSubprocessesInput.Type;
+
+export const TerminalRunningSubprocessesResult = Schema.Struct({
+  terminalIds: Schema.Array(TerminalIdSchema),
+});
+export type TerminalRunningSubprocessesResult = typeof TerminalRunningSubprocessesResult.Type;
+
 export const TerminalSessionStatus = Schema.Literals(["starting", "running", "exited", "error"]);
 export type TerminalSessionStatus = typeof TerminalSessionStatus.Type;
 

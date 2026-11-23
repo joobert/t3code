@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto digest is effectful; a sync hash keeps historyPath a plain function.
 import * as NodeCrypto from "node:crypto";
+import * as NodeModule from "node:module";
 
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import {
@@ -30,6 +31,8 @@ import {
   type TerminalOpenInput,
   type TerminalObserveInput,
   type TerminalResizeInput,
+  type TerminalRunningSubprocessesInput,
+  type TerminalRunningSubprocessesResult,
   type ResourceMonitorProcessTableEntry,
   type TerminalSessionSnapshot,
   type TerminalSessionStatus,
@@ -244,6 +247,10 @@ export class TerminalManager extends Context.Service<
 
     readonly hasActiveSubprocess: (input: { readonly threadId: string }) => Effect.Effect<boolean>;
 
+    readonly runningSubprocesses: (
+      input: TerminalRunningSubprocessesInput,
+    ) => Effect.Effect<TerminalRunningSubprocessesResult>;
+
     readonly subscribe: (
       listener: (event: TerminalEvent) => Effect.Effect<void>,
       registerCleanup?: (stop: () => void) => void,
@@ -316,6 +323,7 @@ interface TerminalSessionState {
   updatedAt: string;
   eventSequence: number;
   inputCount: number;
+  hasUserInput: boolean;
   cols: number;
   rows: number;
   process: PtyAdapter.PtyProcess | null;
@@ -910,6 +918,87 @@ const posixProcessTableSnapshot = Effect.fn("terminal.posixProcessTableSnapshot"
   return parsePosixProcessTable(result.stdout);
 });
 
+const requireExternalForTerminal = NodeModule.createRequire(import.meta.url);
+const WINDOWS_KERNEL32_LIBRARY = "t3-terminal-kernel32";
+const TH32CS_SNAPPROCESS = 0x2;
+// PROCESSENTRY32W layout on 64-bit Windows: dwSize(0), th32ProcessID(8), th32ParentProcessID(32), szExeFile(44..564).
+const WINDOWS_PROCESS_ENTRY_SIZE = 568;
+const WINDOWS_PROCESS_ENTRY_EXE_OFFSET = 44;
+const WINDOWS_PROCESS_ENTRY_EXE_END = 564;
+let windowsKernel32Opened = false;
+
+function readWindowsProcessTableNative(
+  architecture: NodeJS.Architecture,
+): TerminalProcessTableSnapshot | null {
+  if (architecture !== "x64" && architecture !== "arm64") {
+    return null;
+  }
+  try {
+    const { DataType, load, open } = requireExternalForTerminal(
+      "ffi-rs",
+    ) as typeof import("ffi-rs");
+    if (!windowsKernel32Opened) {
+      open({ library: WINDOWS_KERNEL32_LIBRARY, path: "kernel32.dll" });
+      windowsKernel32Opened = true;
+    }
+    const handle = load({
+      library: WINDOWS_KERNEL32_LIBRARY,
+      funcName: "CreateToolhelp32Snapshot",
+      retType: DataType.I64,
+      paramsType: [DataType.U32, DataType.U32],
+      paramsValue: [TH32CS_SNAPPROCESS, 0],
+    });
+    if (handle === -1 || handle === 0) {
+      return null;
+    }
+    try {
+      const entry = Buffer.alloc(WINDOWS_PROCESS_ENTRY_SIZE);
+      entry.writeUInt32LE(WINDOWS_PROCESS_ENTRY_SIZE, 0);
+      let ok = load({
+        library: WINDOWS_KERNEL32_LIBRARY,
+        funcName: "Process32FirstW",
+        retType: DataType.Boolean,
+        paramsType: [DataType.I64, DataType.U8Array],
+        paramsValue: [handle, entry],
+      });
+      const processes: Array<{ pid: number; ppid: number; name: string }> = [];
+      while (ok) {
+        const pid = entry.readUInt32LE(8);
+        const ppid = entry.readUInt32LE(32);
+        let end = WINDOWS_PROCESS_ENTRY_EXE_OFFSET;
+        while (
+          end + 1 < WINDOWS_PROCESS_ENTRY_EXE_END &&
+          (entry[end] !== 0 || entry[end + 1] !== 0)
+        ) {
+          end += 2;
+        }
+        const name = entry.subarray(WINDOWS_PROCESS_ENTRY_EXE_OFFSET, end).toString("utf16le");
+        if (pid > 0) {
+          processes.push({ pid, ppid, name });
+        }
+        ok = load({
+          library: WINDOWS_KERNEL32_LIBRARY,
+          funcName: "Process32NextW",
+          retType: DataType.Boolean,
+          paramsType: [DataType.I64, DataType.U8Array],
+          paramsValue: [handle, entry],
+        });
+      }
+      return processTableSnapshotFromProcesses(processes);
+    } finally {
+      load({
+        library: WINDOWS_KERNEL32_LIBRARY,
+        funcName: "CloseHandle",
+        retType: DataType.Boolean,
+        paramsType: [DataType.I64],
+        paramsValue: [handle],
+      });
+    }
+  } catch {
+    return null;
+  }
+}
+
 const windowsProcessTableSnapshot = Effect.fn("terminal.windowsProcessTableSnapshot")(function* (
   timeout: Duration.Input,
 ): Effect.fn.Return<
@@ -917,9 +1006,14 @@ const windowsProcessTableSnapshot = Effect.fn("terminal.windowsProcessTableSnaps
   TerminalSubprocessCheckError,
   ProcessRunner.ProcessRunner
 > {
+  const architecture = yield* HostProcess.Architecture;
+  const nativeSnapshot = readWindowsProcessTableNative(architecture);
+  if (nativeSnapshot !== null) {
+    return nativeSnapshot;
+  }
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const command =
-    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -ErrorAction Stop | ForEach-Object { Write-Output "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)" }';
+    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name -ErrorAction Stop | ForEach-Object { Write-Output "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)" }';
   const result = yield* processRunner
     .run({
       command: "powershell.exe",
@@ -2780,6 +2874,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session.process = null;
       session.pid = null;
       session.hasRunningSubprocess = false;
+      session.hasUserInput = false;
       session.childCommandLabel = null;
       session.status = "exited";
       session.pendingHistoryControlSequence = "";
@@ -2917,6 +3012,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       session.exitCode = null;
       session.exitSignal = null;
       session.hasRunningSubprocess = false;
+      session.hasUserInput = false;
       session.childCommandLabel = null;
       session.pendingProcessEvents = [];
       session.pendingProcessEventIndex = 0;
@@ -3369,6 +3465,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         updatedAt: yield* nowIso,
         eventSequence: 0,
         inputCount: 0,
+        hasUserInput: false,
         cols,
         rows,
         process: null,
@@ -3860,6 +3957,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         return;
       }
       session.inputCount += 1;
+      if (!input.reply) {
+        session.hasUserInput = true;
+      }
       yield* Effect.try({
         try: () => process.write(PtyAdapter.ptyInput(input.data, input.binary)),
         catch: (cause) =>
@@ -4035,6 +4135,56 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     return Option.isSome(yield* Effect.findFirst(running, isActive));
   });
 
+  const runningSubprocesses = Effect.fn("terminal.runningSubprocesses")(function* (
+    input: TerminalRunningSubprocessesInput,
+  ) {
+    const requestedIds = input.terminalIds ? new Set(input.terminalIds) : null;
+    const running = (yield* sessionsForThread(input.threadId)).filter(
+      (session): session is TerminalSessionState & { pid: number } =>
+        session.status === "running" &&
+        Number.isInteger(session.pid) &&
+        (requestedIds === null || requestedIds.has(session.terminalId)),
+    );
+    if (running.length === 0) {
+      return { terminalIds: [] };
+    }
+    const activeIds: string[] = [];
+    const needsInspection: Array<TerminalSessionState & { pid: number }> = [];
+    for (const session of running) {
+      if (session.hasRunningSubprocess) {
+        activeIds.push(session.terminalId);
+        continue;
+      }
+      const quiet = quietSessions.get(session);
+      const verifiedIdle =
+        !session.hasUserInput ||
+        (quiet !== undefined &&
+          quiet.process === session.process &&
+          quiet.mark === terminalActivityMark(session));
+      if (!verifiedIdle) {
+        needsInspection.push(session);
+      }
+    }
+    if (needsInspection.length === 0) {
+      return { terminalIds: activeIds };
+    }
+    const { inspector } = yield* acquireSubprocessInspector(
+      platform === "win32" ? "5 seconds" : CLOSE_IDLE_QUERY_TIMEOUT.posix,
+    );
+    for (const session of needsInspection) {
+      const hasSubprocess = Result.isFailure(inspector)
+        ? session.hasRunningSubprocess
+        : yield* inspector.success(session.pid, session.shell).pipe(
+            Effect.map((result) => result.hasRunningSubprocess),
+            Effect.orElseSucceed(() => session.hasRunningSubprocess),
+          );
+      if (hasSubprocess) {
+        activeIds.push(session.terminalId);
+      }
+    }
+    return { terminalIds: activeIds };
+  });
+
   return TerminalManager.of({
     open,
     getShell,
@@ -4049,6 +4199,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     closeIdle,
     closeOnSettle,
     hasActiveSubprocess,
+    runningSubprocesses,
     subscribe,
     subscribeMetadata,
   });

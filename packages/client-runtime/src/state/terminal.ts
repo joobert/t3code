@@ -140,6 +140,10 @@ export function createTerminalEnvironmentAtoms<R, E>(
       scheduler: lifecycleScheduler,
       concurrency: lifecycleConcurrency,
     }),
+    runningSubprocesses: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:terminal:runningSubprocesses",
+      tag: WS_METHODS.terminalRunningSubprocesses,
+    }),
   };
   return {
     ...atoms,

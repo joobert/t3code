@@ -35,7 +35,10 @@ import { openUrlInPreview } from "../../browser/openFileInPreview";
 import { isPreviewAvailableFor } from "../../browser/previewRuntime";
 import { resolveDiscoveredServerUrl } from "../../browser/browserTargetResolver";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { confirmTerminalClose } from "../../lib/terminalCloseConfirm";
+import {
+  confirmTerminalClose,
+  resolveRunningTerminalIdsForClose,
+} from "../../lib/terminalCloseConfirm";
 import { findReusableProjectScriptTerminal } from "../../lib/projectScriptTerminal";
 import { closingTerminalIds } from "../terminal/closingTerminals";
 import { type TerminalContextSelection } from "../../lib/terminalContext";
@@ -393,22 +396,48 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   };
   const closePanelTerminalStable = useStableCallback(closePanelTerminal);
   const requestCloseTerminal = (terminalId: string) => {
-    if (!hasTerminalWriteAccess()) return;
-    const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
-    void confirmTerminalClose([label]).then((confirmed) => {
-      if (confirmed && readEnvironmentScope(environmentId, AuthTerminalOperateScope)) {
-        closeTerminal(terminalId);
+    if (!hasTerminalWriteAccess() || !activeThreadRef) return;
+    const target = activeThreadRef;
+    void resolveRunningTerminalIdsForClose({
+      threadRef: target,
+      terminalIds: [terminalId],
+      knownRunningTerminalIds: runningTerminalIds,
+    }).then((activeIds) => {
+      if (activeIds.length === 0) {
+        if (readEnvironmentScope(target.environmentId, AuthTerminalOperateScope)) {
+          closeTerminal(terminalId);
+        }
+        return;
       }
+      const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
+      void confirmTerminalClose([label]).then((confirmed) => {
+        if (confirmed && readEnvironmentScope(target.environmentId, AuthTerminalOperateScope)) {
+          closeTerminal(terminalId);
+        }
+      });
     });
   };
   const requestCloseTerminalStable = useStableCallback(requestCloseTerminal);
   const requestClosePanelTerminal = (terminalId: string) => {
-    if (!hasTerminalWriteAccess()) return;
-    const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
-    void confirmTerminalClose([label]).then((confirmed) => {
-      if (confirmed && readEnvironmentScope(environmentId, AuthTerminalOperateScope)) {
-        closePanelTerminal(terminalId);
+    if (!hasTerminalWriteAccess() || !activeThreadRef) return;
+    const target = activeThreadRef;
+    void resolveRunningTerminalIdsForClose({
+      threadRef: target,
+      terminalIds: [terminalId],
+      knownRunningTerminalIds: runningTerminalIds,
+    }).then((activeIds) => {
+      if (activeIds.length === 0) {
+        if (readEnvironmentScope(target.environmentId, AuthTerminalOperateScope)) {
+          closePanelTerminal(terminalId, target);
+        }
+        return;
       }
+      const label = activeTerminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
+      void confirmTerminalClose([label]).then((confirmed) => {
+        if (confirmed && readEnvironmentScope(target.environmentId, AuthTerminalOperateScope)) {
+          closePanelTerminal(terminalId, target);
+        }
+      });
     });
   };
   const requestClosePanelTerminalStable = useStableCallback(requestClosePanelTerminal);

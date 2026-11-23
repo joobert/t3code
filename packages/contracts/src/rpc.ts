@@ -318,6 +318,8 @@ import {
   TerminalAttachStreamEvent,
   TerminalClearInput,
   TerminalCloseInput,
+  TerminalRunningSubprocessesInput,
+  TerminalRunningSubprocessesResult,
   TerminalError,
   TerminalMetadataStreamEvent,
   TerminalOpenInput,
@@ -558,6 +560,7 @@ export const WS_METHODS = {
   terminalResize: "terminal.resize",
   terminalClear: "terminal.clear",
   terminalClose: "terminal.close",
+  terminalRunningSubprocesses: "terminal.runningSubprocesses",
 
   previewOpen: "preview.open",
   previewResize: "preview.resize",
@@ -1968,6 +1971,12 @@ const WsTerminalCloseRpc = Rpc.make(WS_METHODS.terminalClose, {
   error: Schema.Union([TerminalError, EnvironmentAuthorizationError]),
 });
 
+const WsTerminalRunningSubprocessesRpc = Rpc.make(WS_METHODS.terminalRunningSubprocesses, {
+  payload: TerminalRunningSubprocessesInput,
+  success: TerminalRunningSubprocessesResult,
+  error: Schema.Union([TerminalError, EnvironmentAuthorizationError]),
+});
+
 const WsPreviewOpenRpc = Rpc.make(WS_METHODS.previewOpen, {
   payload: PreviewOpenInput,
   success: PreviewSessionSnapshot,
@@ -2666,6 +2675,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsTerminalResizeRpc,
   WsTerminalClearRpc,
   WsTerminalCloseRpc,
+  WsTerminalRunningSubprocessesRpc,
   WsSubscribeTerminalMetadataRpc,
   WsPreviewOpenRpc,
   WsPreviewResizeRpc,

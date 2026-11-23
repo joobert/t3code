@@ -1,14 +1,58 @@
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { msg } from "gt-react";
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
 import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { terminalEnvironment } from "~/state/terminal";
 
 let pendingConfirmations = 0;
 
 /** Whether a terminal-close action is waiting on settings or user confirmation. */
 export function isTerminalCloseConfirmPending(): boolean {
   return pendingConfirmations > 0;
+}
+
+export async function resolveRunningTerminalIdsForClose(input: {
+  readonly threadRef: ScopedThreadRef;
+  readonly terminalIds: readonly string[];
+  readonly knownRunningTerminalIds: readonly string[];
+}): Promise<readonly string[]> {
+  if (input.terminalIds.length === 0) return [];
+  const knownSet = new Set(input.knownRunningTerminalIds);
+  if (input.terminalIds.every((id) => knownSet.has(id))) {
+    return input.terminalIds;
+  }
+  const command = terminalEnvironment.runningSubprocesses;
+  if (!command) {
+    return input.terminalIds.filter((id) => knownSet.has(id));
+  }
+  try {
+    await ensureClientSettingsHydrated();
+    if (!getClientSettings().confirmTerminalClose) {
+      return [];
+    }
+  } catch {
+    // If settings cannot be read, still check live subprocesses before deciding.
+  }
+  try {
+    const result = await runAtomCommand(appAtomRegistry, command, {
+      environmentId: input.threadRef.environmentId,
+      input: {
+        threadId: input.threadRef.threadId,
+        terminalIds: [...input.terminalIds],
+      },
+    });
+    if (result._tag === "Success") {
+      const liveSet = new Set(result.value.terminalIds);
+      return input.terminalIds.filter((id) => liveSet.has(id));
+    }
+  } catch {
+    // Fall back to the last known metadata if live inspection is unavailable.
+  }
+  return input.terminalIds.filter((id) => knownSet.has(id));
 }
 
 export async function confirmTerminalClose(

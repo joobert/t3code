@@ -78,12 +78,18 @@ import {
   type ThreadTerminalGroup,
 } from "../types";
 import { readLocalApi } from "~/localApi";
-import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
+import {
+  confirmTerminalClose,
+  resolveRunningTerminalIdsForClose,
+} from "~/lib/terminalCloseConfirm";
 import { useClientSettings } from "../hooks/useSettings";
 import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
 import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { attachedTerminalSessionAtom } from "../state/terminalSessions";
+import {
+  attachedTerminalSessionAtom,
+  useThreadRunningTerminalIds,
+} from "../state/terminalSessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { previewEnvironment } from "../state/preview";
@@ -1699,13 +1705,29 @@ export default function ThreadTerminalDrawer({
     if (!canOperateTerminal) return;
     onNewTerminal();
   };
+  const runningTerminalIds = useThreadRunningTerminalIds({
+    environmentId: threadRef.environmentId,
+    threadId: threadRef.threadId,
+  });
   const confirmCloseTerminal = (terminalId: string) => {
     if (!canOperateTerminal) return;
-    const label = terminalLabelById.get(terminalId) ?? getTerminalLabel(terminalId, m);
-    void confirmTerminalClose([label]).then((confirmed) => {
-      if (confirmed && readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) {
-        onCloseTerminal(terminalId, threadRef);
+    void resolveRunningTerminalIdsForClose({
+      threadRef,
+      terminalIds: [terminalId],
+      knownRunningTerminalIds: runningTerminalIds,
+    }).then((activeIds) => {
+      if (activeIds.length === 0) {
+        if (readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) {
+          onCloseTerminal(terminalId, threadRef);
+        }
+        return;
       }
+      const label = terminalLabelById.get(terminalId) ?? getTerminalLabel(terminalId, m);
+      void confirmTerminalClose([label]).then((confirmed) => {
+        if (confirmed && readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) {
+          onCloseTerminal(terminalId, threadRef);
+        }
+      });
     });
   };
 
