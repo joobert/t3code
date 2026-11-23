@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_SERVER_SETTINGS,
+  resolveFallbackModelSelections,
   type ScopedProjectRef,
   type T3ProjectFile,
   type ThreadId,
@@ -216,7 +217,7 @@ export function createNewThreadHandler(router: AnyRouter) {
               targetServerSettings,
               projectRef.projectId,
             )),
-      fallbackSelection: targetServerSettings.fallbackModelSelection ?? null,
+      fallbackSelections: resolveFallbackModelSelections(targetServerSettings),
       providers: environmentServerConfigs.get(projectRef.environmentId)?.providers ?? [],
       settings: targetServerSettings,
       projectId: projectRef.projectId,

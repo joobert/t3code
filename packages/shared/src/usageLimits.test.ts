@@ -113,6 +113,64 @@ describe("new thread model fallback", () => {
       }).selection,
     ).toEqual(selection);
   });
+  it("walks up to five ordered fallback selections and picks the first usable one", () => {
+    const fallback2 = { instanceId: ProviderInstanceId.make("cursor"), model: "cursor-model" };
+    const fallback3 = { instanceId: ProviderInstanceId.make("grok"), model: "grok-model" };
+    const fallback4 = { instanceId: ProviderInstanceId.make("opencode"), model: "opencode-model" };
+    const fallback5 = { instanceId: ProviderInstanceId.make("kiro"), model: "kiro-model" };
+    const exhausted = (id: ProviderInstanceId) =>
+      provider({ instanceId: id, usageLimits: limited.usageLimits });
+    const ready = (id: ProviderInstanceId) => provider({ instanceId: id });
+    const allFallbacks = [fallback, fallback2, fallback3, fallback4, fallback5];
+
+    expect(
+      resolveNewThreadModelSelection({
+        defaultSelection: selection,
+        fallbackSelections: allFallbacks,
+        providers: [
+          limited,
+          exhausted(fallback.instanceId),
+          exhausted(fallback2.instanceId),
+          ready(fallback3.instanceId),
+          ready(fallback4.instanceId),
+          ready(fallback5.instanceId),
+        ],
+        now,
+      }).selection,
+    ).toEqual(fallback3);
+
+    expect(
+      resolveNewThreadModelSelection({
+        defaultSelection: selection,
+        fallbackSelections: allFallbacks,
+        providers: [
+          limited,
+          exhausted(fallback.instanceId),
+          exhausted(fallback2.instanceId),
+          exhausted(fallback3.instanceId),
+          exhausted(fallback4.instanceId),
+          ready(fallback5.instanceId),
+        ],
+        now,
+      }).selection,
+    ).toEqual(fallback5);
+
+    expect(
+      resolveNewThreadModelSelection({
+        defaultSelection: selection,
+        fallbackSelections: allFallbacks,
+        providers: [
+          limited,
+          exhausted(fallback.instanceId),
+          exhausted(fallback2.instanceId),
+          exhausted(fallback3.instanceId),
+          exhausted(fallback4.instanceId),
+          exhausted(fallback5.instanceId),
+        ],
+        now,
+      }).selection,
+    ).toEqual(selection);
+  });
   it.each([undefined, "invalid"])("treats an unknown reset as exhausted: %s", (resetsAt) => {
     expect(
       exhaustedUsageWindow(

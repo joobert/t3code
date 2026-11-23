@@ -1450,6 +1450,9 @@ export const ServerSettings = Schema.Struct({
   fallbackModelSelection: Schema.NullOr(ModelSelection).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  fallbackModelSelections: Schema.Array(ModelSelection)
+    .check(Schema.isMaxLength(5))
+    .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   defaultRuntimeMode: RuntimeMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
   ),
@@ -1907,6 +1910,9 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+  fallbackModelSelections: Schema.optionalKey(
+    Schema.Array(ModelSelection).check(Schema.isMaxLength(5)),
+  ),
   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(
@@ -2162,4 +2168,19 @@ export const ClientSettingsPatch = Schema.Struct({
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
 });
+export const MAX_FALLBACK_MODEL_SELECTIONS = 5;
+
+export function resolveFallbackModelSelections(
+  settings:
+    | Pick<ServerSettings, "fallbackModelSelection" | "fallbackModelSelections">
+    | null
+    | undefined,
+): readonly ModelSelection[] {
+  if (!settings) return [];
+  if (settings.fallbackModelSelections.length > 0) {
+    return settings.fallbackModelSelections.slice(0, MAX_FALLBACK_MODEL_SELECTIONS);
+  }
+  return settings.fallbackModelSelection ? [settings.fallbackModelSelection] : [];
+}
+
 export type ClientSettingsPatch = typeof ClientSettingsPatch.Type;

@@ -5,6 +5,7 @@ import {
   type ModelSelection,
   ProjectId,
   ProviderInstanceId,
+  resolveFallbackModelSelections,
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -189,7 +190,7 @@ const make = Effect.gen(function* () {
         input.model === undefined
           ? (resolveNewThreadModelSelection({
               defaultSelection: defaults.defaultModelSelection,
-              fallbackSelection: defaults.fallbackModelSelection,
+              fallbackSelections: resolveFallbackModelSelections(defaults),
               providers: yield* providers.getProviders,
               settings: defaults,
               projectId,

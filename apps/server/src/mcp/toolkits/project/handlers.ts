@@ -7,6 +7,7 @@ import {
   ProjectId,
   type TaskFolderError,
   type Project as ProjectRecord,
+  resolveFallbackModelSelections,
   type ServerProvider,
   T3_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
@@ -401,7 +402,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           (projectDefaults
             ? resolveNewThreadModelSelection({
                 defaultSelection: projectDefaults.defaultModelSelection,
-                fallbackSelection: projectDefaults.fallbackModelSelection,
+                fallbackSelections: resolveFallbackModelSelections(projectDefaults),
                 providers: yield* ProviderRegistry.ProviderRegistry.pipe(
                   Effect.flatMap((registry) => registry.getProviders),
                 ),

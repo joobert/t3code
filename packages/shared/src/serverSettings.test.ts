@@ -73,9 +73,27 @@ describe("fallbackTextGenerationModelSelection", () => {
       { fallbackModelSelection },
     );
     expect(settings.fallbackModelSelection).toEqual(fallbackModelSelection);
+    expect(settings.fallbackModelSelections).toEqual([fallbackModelSelection]);
     expect(
       applyServerSettingsPatch(settings, { fallbackModelSelection: null }).fallbackModelSelection,
     ).toBeNull();
+  });
+
+  it("stores up to five fallback models and keeps fallbackModelSelection synced to the first", () => {
+    const models = [1, 2, 3, 4, 5, 6].map((n) => ({
+      instanceId: ProviderInstanceId.make("codex"),
+      model: `model-${n}`,
+    }));
+    const settings = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      fallbackModelSelections: models,
+    });
+    expect(settings.fallbackModelSelections).toHaveLength(5);
+    expect(settings.fallbackModelSelections).toEqual(models.slice(0, 5));
+    expect(settings.fallbackModelSelection).toEqual(models[0]);
+
+    const cleared = applyServerSettingsPatch(settings, { fallbackModelSelections: [] });
+    expect(cleared.fallbackModelSelections).toEqual([]);
+    expect(cleared.fallbackModelSelection).toBeNull();
   });
   it("falls back to a configured non-default instance", () => {
     const configured = ProviderInstanceId.make("codex_work");

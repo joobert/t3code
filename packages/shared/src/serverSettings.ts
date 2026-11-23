@@ -603,9 +603,23 @@ export function applyServerSettingsPatch(
     ...(patch.defaultModelSelection !== undefined
       ? { defaultModelSelection: patch.defaultModelSelection }
       : {}),
-    ...(patch.fallbackModelSelection !== undefined
-      ? { fallbackModelSelection: patch.fallbackModelSelection }
-      : {}),
+    ...(patch.fallbackModelSelections !== undefined
+      ? {
+          fallbackModelSelections: patch.fallbackModelSelections.slice(0, 5),
+          fallbackModelSelection: patch.fallbackModelSelections[0] ?? null,
+        }
+      : patch.fallbackModelSelection !== undefined
+        ? {
+            fallbackModelSelection: patch.fallbackModelSelection,
+            fallbackModelSelections:
+              patch.fallbackModelSelection === null
+                ? []
+                : [patch.fallbackModelSelection, ...current.fallbackModelSelections.slice(1)].slice(
+                    0,
+                    5,
+                  ),
+          }
+        : {}),
     ...(patch.speechPostProcessingModelSelection !== undefined
       ? { speechPostProcessingModelSelection: patch.speechPostProcessingModelSelection }
       : {}),
