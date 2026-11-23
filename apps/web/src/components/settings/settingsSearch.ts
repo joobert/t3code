@@ -941,6 +941,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "minimize-to-tray-on-close",
+    title: msg("Minimize to tray on close"),
+    to: "/settings/general",
+    searchTerms: [msg("system tray hide window background close desktop app")],
+    desktopOnly: true,
+  },
+  {
     id: "text-generation-model",
     title: msg("Text generation model"),
     to: "/settings/threads",

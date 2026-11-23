@@ -643,6 +643,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt("Delete confirmation")]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt("Quit shortcut")] : []),
+    ...(settings.minimizeToTrayOnClose !== DEFAULT_UNIFIED_SETTINGS.minimizeToTrayOnClose
+      ? [gt("Minimize to tray on close")]
+      : []),
     ...(isTextGenerationModelDirty ? [gt("Text generation model")] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt("Thread title instructions")]
@@ -758,6 +761,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
+      minimizeToTrayOnClose: DEFAULT_UNIFIED_SETTINGS.minimizeToTrayOnClose,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
@@ -1126,6 +1130,35 @@ export function GeneralSettingsPanel() {
                   ))}
                 </SelectPopup>
               </Select>
+            }
+          />
+        ) : null}
+        {isElectron ? (
+          <SettingsRow
+            {...setting("minimize-to-tray-on-close")}
+            description={
+              <T>Keep T3 Code running in the system tray when closing the app window.</T>
+            }
+            resetAction={
+              settings.minimizeToTrayOnClose !== DEFAULT_UNIFIED_SETTINGS.minimizeToTrayOnClose ? (
+                <SettingResetButton
+                  ariaLabel={gt("Reset minimize to tray on close to default")}
+                  onClick={() =>
+                    updateSettings({
+                      minimizeToTrayOnClose: DEFAULT_UNIFIED_SETTINGS.minimizeToTrayOnClose,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.minimizeToTrayOnClose}
+                onCheckedChange={(checked) =>
+                  updateSettings({ minimizeToTrayOnClose: Boolean(checked) })
+                }
+                aria-label={gt("Minimize to tray on close")}
+              />
             }
           />
         ) : null}
