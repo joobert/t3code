@@ -10,7 +10,7 @@
 #      upstream commits that change .github/workflows.
 #
 # Upstream's own workflows target its paid runners and secrets, so each run
-# disables every workflow here except this one.
+# disables every workflow here except this one and release-fork.yml.
 name: Sync upstream
 
 on:
@@ -122,7 +122,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh workflow list --all --json id,path,state \
-            --jq '.[] | select(.state == "active" and .path != ".github/workflows/sync-upstream.yml") | .id' |
+            --jq '.[] | select(.state == "active" and (.path | (endswith("/sync-upstream.yml") or endswith("/release-fork.yml")) | not)) | .id' |
             xargs -r -n1 gh workflow disable
 
       - name: Fail on conflicts

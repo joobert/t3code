@@ -1,0 +1,127 @@
+# Fork-only: publishes a Windows x64 desktop build of main as a GitHub release.
+#
+# Builds bake this repo in as their update feed, so an installed fork build
+# updates itself from these releases instead of pingdotgg/t3code. A build is
+# published only after typecheck, the shared and desktop tests, upstream's
+# Windows package verification, and a launch check of the packaged app all
+# pass. Versions are `<app version>-fork.<run number>`,
+# which electron-updater orders by run number on the stable track.
+#
+# Pushes from sync-upstream.yml use its PAT, so each upstream sync releases.
+name: Release fork
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-fork
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Typecheck
+        run: vp run typecheck
+
+      - name: Test
+        run: >-
+          vp run
+          --filter @t3tools/contracts
+          --filter @t3tools/shared
+          --filter @t3tools/client-runtime
+          --filter @t3tools/desktop
+          test
+
+  release:
+    name: Build and publish Windows x64
+    needs: verify
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+
+      # The resource monitor's dependencies outpace the runner image's Rust.
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          base="$(node -p "require('./apps/desktop/package.json').version")"
+          echo "version=${base}-fork.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      # UNTRUSTED_BUNDLE skips the V8 compile cache, which only a native Windows
+      # build can generate and which pushes the payload past the build's file
+      # limit; upstream's Linux-built installer ships without it too. It also
+      # skips the bundle self-check, which the verify step below runs instead.
+      - name: Build installer
+        id: build
+        shell: bash
+        env:
+          T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+          T3CODE_DESKTOP_VERSION: ${{ steps.version.outputs.version }}
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
+        run: |
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --keep-stage
+          tmp="$(cygpath -u "$(node -p "require('os').tmpdir()")")"
+          app_dir="$(ls -d "$tmp"/t3code-desktop-win-stage-*/app/dist/win-unpacked | head -n 1)"
+          echo "app_dir=$(cygpath -w "$app_dir")" >> "$GITHUB_OUTPUT"
+
+      - name: Verify packaged app
+        shell: bash
+        run: >-
+          node scripts/verify-windows-desktop-artifact.ts
+          --app-dir "${{ steps.build.outputs.app_dir }}"
+          --arch x64 --build-version "${{ steps.version.outputs.version }}" --verbose
+
+      # A scratch Electron profile keeps the check from reading any installed app's data.
+      - name: Launch check
+        shell: bash
+        run: |
+          export APPDATA="$RUNNER_TEMP\\launch-appdata" LOCALAPPDATA="$RUNNER_TEMP\\launch-localappdata"
+          node scripts/smoke-desktop-app.ts \
+            --executable "${{ steps.build.outputs.app_dir }}\\T3 Code (Beta).exe" \
+            --artifacts-dir "$RUNNER_TEMP\\launch-check"
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          shopt -s nullglob
+          assets=(release/*.exe release/*.exe.blockmap release/latest.yml)
+          if [[ ${#assets[@]} -lt 3 ]]; then
+            echo "::error::Expected an installer, its blockmap, and latest.yml in release/."
+            ls -la release
+            exit 1
+          fi
+          gh release create "v$VERSION" "${assets[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "T3 Code $VERSION" \
+            --notes "Windows x64 build of joobert/t3code main at $GITHUB_SHA." \
+            --latest
