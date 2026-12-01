@@ -75,6 +75,13 @@ export type ResolvedProviderInstanceEnvironment = ReadonlyArray<
 export const ProviderUsageAccess = Schema.Literals(["allowed", "denied"]);
 export type ProviderUsageAccess = typeof ProviderUsageAccess.Type;
 
+// Codex splits dotted override keys. Its two T3 control servers must stay available.
+export const CodexMcpServerName = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(256),
+  Schema.isPattern(/^[a-zA-Z0-9_-]+$/),
+  Schema.makeFilter((name) => name !== "t3-code" && name !== "t3-code-direct"),
+);
+
 /** Drivers decode their own config; unknown-driver envelopes round-trip verbatim across versions. */
 export const ProviderInstanceConfig = Schema.Struct({
   driver: ProviderDriverKind,
@@ -83,6 +90,7 @@ export const ProviderInstanceConfig = Schema.Struct({
   environment: Schema.optionalKey(ProviderInstanceEnvironment),
   enabled: Schema.optionalKey(Schema.Boolean),
   usageAccess: Schema.optionalKey(ProviderUsageAccess),
+  disabledMcpServers: Schema.optionalKey(Schema.Array(CodexMcpServerName)),
   config: Schema.optionalKey(Schema.Unknown),
 });
 export type ProviderInstanceConfig = typeof ProviderInstanceConfig.Type;
@@ -95,6 +103,12 @@ export const withProviderUsageAccess = (
 ): ProviderInstanceConfig => ({ ...(instance ?? { driver }), usageAccess });
 
 export const ProviderInstanceMutation = Schema.Union([
+  Schema.Struct({
+    operation: Schema.Literal("setMcpServerEnabled"),
+    instanceId: ProviderInstanceId,
+    server: CodexMcpServerName,
+    enabled: Schema.Boolean,
+  }),
   Schema.Struct({
     operation: Schema.Literal("create"),
     instanceId: ProviderInstanceId,

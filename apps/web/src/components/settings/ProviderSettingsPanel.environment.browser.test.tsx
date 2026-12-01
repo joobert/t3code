@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   type ProviderAuthState,
   type ServerProvider,
+  type ServerSettings,
   type UnifiedSettings,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -19,6 +20,8 @@ import "~/index.css";
 import { act, render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
+  savedSettings: null as unknown as Atom.Writable<ServerSettings>,
+  applySwitch: vi.fn(),
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   providerAuthQuery: null as unknown,
   providerAuth: null as ProviderAuthState | null,
@@ -45,10 +48,13 @@ vi.mock(import("../../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
   state.providers = providers;
+  const { DEFAULT_SERVER_SETTINGS } = await import("@t3tools/contracts");
+  state.savedSettings = Atom.make<ServerSettings>(DEFAULT_SERVER_SETTINGS).pipe(Atom.keepAlive);
   const config = Atom.make(null);
   const providerAuth = Atom.make(null);
   state.providerAuthQuery = providerAuth;
   const commandLabels = {
+    mutateProviderInstance: "mcp-switch",
     refreshProviders: "refresh",
     updateProvider: "update",
     uninstallAcpRegistryManagedBinary: "uninstall",
@@ -66,6 +72,7 @@ vi.mock(import("../../state/server"), async (original) => {
     serverEnvironment: {
       ...actual.serverEnvironment,
       ...labelled,
+      settingsValueAtom: (() => state.savedSettings) as never,
       configValueAtom: (() => config) as never,
       providerAuthState: (() => providerAuth) as never,
       providersValueAtom: (() => providers) as never,
@@ -76,6 +83,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((command: { label?: string }) =>
     ({
+      "mcp-switch": state.applySwitch,
       refresh: state.refresh,
       update: state.updateProvider,
       uninstall: state.uninstall,
@@ -170,6 +178,7 @@ vi.mock(import("../ProviderUpdatesAction"), async (original) => ({
   ProviderUpdatesAction: (() => null) as never,
 }));
 
+import { McpServerOffAction } from "../chat/McpServerOffAction";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { EnvironmentProviderSettings } from "./ProviderSettingsPanel";
 
@@ -258,6 +267,54 @@ describe("EnvironmentProviderSettings routing", () => {
       .element(page.getByText("This provider instance is no longer available on this device."))
       .toBeVisible();
     expect(state.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("uses the saved MCP switch when a warning is reopened and when Settings turns it back on", async () => {
+    await setup();
+    const entry = { driver: ProviderDriverKind.make("codex"), displayName: "Work" };
+    state.settings = { ...DEFAULT_UNIFIED_SETTINGS, providerInstances: { [customId]: entry } };
+    appAtomRegistry.set(state.savedSettings, state.settings);
+    state.applySwitch.mockReset().mockResolvedValue(AsyncResult.success({}));
+    const warning = (
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <McpServerOffAction environmentId={environmentId} instanceId={customId} server="cua_repl" />
+      </RegistryContext.Provider>
+    );
+    const mutation = (enabled: boolean) => ({
+      environmentId,
+      input: {
+        patch: {},
+        providerInstanceMutation: {
+          operation: "setMcpServerEnabled",
+          instanceId: customId,
+          server: "cua_repl",
+          enabled,
+        },
+      },
+    });
+
+    await using screen = await render(warning);
+    const turnOff = screen.getByRole("button", { name: "Turn off cua_repl in T3 Code" });
+    await userEvent.click(turnOff);
+    expect(state.applySwitch).toHaveBeenLastCalledWith(mutation(false));
+    state.settings = {
+      ...state.settings,
+      providerInstances: { [customId]: { ...entry, disabledMcpServers: ["cua_repl"] } },
+    };
+    await act(async () => appAtomRegistry.set(state.savedSettings, state.settings));
+    await expect.element(screen.getByText("Turned off")).toBeVisible();
+    await screen.rerender(panel({ targetInstanceId: customId }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn cua_repl back on" }));
+    expect(state.applySwitch).toHaveBeenLastCalledWith(mutation(true));
+    await screen.rerender(warning);
+    await expect.element(screen.getByText("Turned off")).toBeVisible();
+    await act(async () =>
+      appAtomRegistry.set(state.savedSettings, {
+        ...state.settings,
+        providerInstances: { [customId]: entry },
+      }),
+    );
+    await expect.element(turnOff).toBeVisible();
   });
 
   it("updates one provider instance without sending a stale whole map", async () => {

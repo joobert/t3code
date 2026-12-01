@@ -567,6 +567,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("saves concurrent MCP switches on the reporting Codex instance", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const instanceId = ProviderInstanceId.make("work");
+      const instance = { driver: ProviderDriverKind.make("codex"), displayName: "Work" };
+      yield* service.updateProviderInstance({ operation: "create", instanceId, instance });
+      const toggle = (server: string, enabled: boolean) =>
+        service.updateProviderInstance({
+          operation: "setMcpServerEnabled",
+          instanceId,
+          server,
+          enabled,
+        });
+      yield* Effect.all(
+        [toggle("node_repl", false), toggle("cua_repl", false), toggle("node_repl", false)],
+        { concurrency: "unbounded" },
+      );
+      assert.sameMembers(
+        [...((yield* service.getSettings).providerInstances[instanceId]?.disabledMcpServers ?? [])],
+        ["node_repl", "cua_repl"],
+      );
+      const one = yield* toggle("node_repl", true);
+      assert.deepEqual(one.providerInstances[instanceId], {
+        ...instance,
+        disabledMcpServers: ["cua_repl"],
+      });
+      assert.deepEqual((yield* toggle("cua_repl", true)).providerInstances[instanceId], instance);
+      yield* service.updateProviderInstance({ operation: "remove", instanceId });
+      assert.equal((yield* toggle("node_repl", false).pipe(Effect.result))._tag, "Failure");
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("pauses provider-instance mutations while a settings snapshot is in use", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;

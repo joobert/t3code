@@ -13307,5 +13307,13 @@
   "a93c575a60f05b62": "Ask before closing terminals that have running processes.",
   "7ce4db33f789c0c2": "Keep T3 Code running in the system tray when closing the app window.",
   "a3556a680c0811b5": "hide mcp server sign in login oauth auth warning notice chat",
-  "10320d2f5627e8e3": "system tray hide window background close desktop app"
+  "10320d2f5627e8e3": "system tray hide window background close desktop app",
+  "a2c5c93a5fd8858a": "Couldn't turn off {server}",
+  "bc7fafc83e75ef7a": "{server} is off for new threads",
+  "ae7c4b3056f8e47a": "Turn it back on in this provider's settings.",
+  "fb565ad675fe6078": "Turn off {server} in T3 Code",
+  "2f534072153fe558": "Turned off",
+  "a780192787ba0339": "Turn off",
+  "9147ab30afa0cfbf": "MCP server turned off in T3 Code. New threads start without it.",
+  "5ab75978563ce0d2": "Turn {server} back on"
 }

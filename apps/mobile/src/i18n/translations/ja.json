@@ -5855,5 +5855,10 @@
   "f0dd2a6ab5be5bf0": "{status, select, inProgress {プルリクエストを検索中} completed {プルリクエストを検索しました} failed {プルリクエストの検索に失敗しました} declined {プルリクエストの検索が拒否されました} stopped {プルリクエストの検索を停止しました} other {プルリクエストを検索中}}",
   "4522443557bd4c87": "Notices",
   "5976010a81c66d17": "Hide MCP sign-in warnings",
-  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers."
+  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers.",
+  "13fc25b239161e26": "{server} をオフにしますか？",
+  "cb91e98887fc126d": "新しいスレッドはこのサーバーなしで開始します。T3 Code のこのプロバイダーの設定で再びオンにできます。",
+  "b949b82e792e349d": "オフにする",
+  "b31edeb207dc888f": "{preview}、オフ済み",
+  "774f08e80c6b0004": "この MCP サーバーをオフにするか確認します。長押しでコピーします。"
 }

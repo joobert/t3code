@@ -168,6 +168,7 @@ export const CodexDriver: ProviderDriver<
     accentColor,
     environment,
     enabled,
+    disabledMcpServers,
     config,
   }) {
     if (config.setupMode === "managed")
@@ -177,6 +178,7 @@ export const CodexDriver: ProviderDriver<
         accentColor,
         environment,
         enabled,
+        ...(disabledMcpServers ? { disabledMcpServers } : {}),
         config,
       });
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -251,6 +253,7 @@ export const CodexDriver: ProviderDriver<
         accentColor,
         environment,
         enabled,
+        ...(disabledMcpServers ? { disabledMcpServers } : {}),
         config: homeConfig,
       },
       {

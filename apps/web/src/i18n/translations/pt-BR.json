@@ -13299,5 +13299,13 @@
   "a93c575a60f05b62": "Ask before closing terminals that have running processes.",
   "7ce4db33f789c0c2": "Keep T3 Code running in the system tray when closing the app window.",
   "a3556a680c0811b5": "hide mcp server sign in login oauth auth warning notice chat",
-  "10320d2f5627e8e3": "system tray hide window background close desktop app"
+  "10320d2f5627e8e3": "system tray hide window background close desktop app",
+  "a2c5c93a5fd8858a": "Não foi possível desativar {server}",
+  "bc7fafc83e75ef7a": "{server} está desativado para novas conversas",
+  "ae7c4b3056f8e47a": "Ative-o novamente nas configurações deste provedor.",
+  "fb565ad675fe6078": "Desativar {server} no T3 Code",
+  "2f534072153fe558": "Desativado",
+  "a780192787ba0339": "Desativar",
+  "9147ab30afa0cfbf": "Servidor MCP desativado no T3 Code. Novas conversas começam sem ele.",
+  "5ab75978563ce0d2": "Ativar {server} novamente"
 }

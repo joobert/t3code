@@ -75,10 +75,12 @@ const withoutPresentation = ({
   displayName: _displayName,
   accentColor: _accentColor,
   usageAccess: _usageAccess,
+  disabledMcpServers: _disabledMcpServers,
   ...runtime
 }: ProviderInstanceConfig) => runtime;
 
-// Labels and the usage access grant must not stop the instance's sessions; drivers read the grant live.
+// Labels, the usage access grant and turned-off MCP servers must not stop the instance's sessions;
+// drivers read the grant and the servers live.
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
@@ -378,6 +380,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
 
   const childScope = yield* Scope.fork(parentScope);
   let usageAccess = entry.usageAccess === "allowed";
+  let disabledMcpServers = entry.disabledMcpServers ?? [];
 
   const createResult = yield* driver
     .create({
@@ -387,6 +390,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       environment: secrets.environment,
       enabled,
       usageAccess: Effect.sync(() => usageAccess),
+      disabledMcpServers: Effect.sync(() => disabledMcpServers),
       config:
         secrets.config.length === 0
           ? typedConfig
@@ -420,6 +424,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   const setLiveEntry = (next: ProviderInstanceConfig) => {
     setPresentation(next);
     usageAccess = next.usageAccess === "allowed";
+    disabledMcpServers = next.disabledMcpServers ?? [];
   };
   return {
     kind: "live" as const,

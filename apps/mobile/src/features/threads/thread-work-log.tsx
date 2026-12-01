@@ -11,6 +11,9 @@ import {
 } from "./work-log-layout";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
 import { McpSignInSheet, type McpSignInTarget } from "./McpSignInSheet";
+import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
+import { confirm } from "../../components/ui/Dialog";
 import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
 import {
   getQuestionAnswerPreview,
@@ -47,6 +50,7 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
+  AuthProvidersManageScope,
   ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE,
   type EnvironmentId,
   type RunId,
@@ -984,6 +988,25 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
   );
   const [mcpSignInOpen, setMcpSignInOpen] = useState(false);
   const signInNotice = row.projectedItem.item;
+  const startupFailure =
+    signInNotice.type === "system_notice" ? signInNotice.mcpStartupFailure : undefined;
+  const canTurnOffMcp = useEnvironmentScope(
+    startupFailure ? props.environmentId : null,
+    AuthProvidersManageScope,
+  );
+  const mutateInstance = useAtomCommand(
+    serverEnvironment.mutateProviderInstance,
+    "turn off MCP server",
+  );
+  const mcpTurnedOff = useAtomValue(
+    serverEnvironment.configValueAtom(startupFailure ? props.environmentId : null),
+    (config) =>
+      startupFailure !== undefined &&
+      (config?.settings.providerInstances[startupFailure.instanceId]?.disabledMcpServers?.includes(
+        startupFailure.server,
+      ) ??
+        false),
+  );
   const mcpSignedIn = useAtomValue(
     signInNotice.type === "system_notice" && signInNotice.mcpSignIn !== undefined
       ? threadEnvironment.mcpSignedInAtom(props.environmentId, {
@@ -1119,8 +1142,36 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       : null;
   // Signed in, the notice is an ordinary row again.
   const opensMcpSignIn = mcpSignInTarget !== null && !mcpSignedIn;
+  const offersMcpTurnOff =
+    canTurnOffMcp && startupFailure !== undefined && !mcpTurnedOff && !opensMcpSignIn;
+  const turnOffMcpServer = () => {
+    if (!startupFailure) return;
+    const { server, instanceId } = startupFailure;
+    confirm({
+      title: gt("Turn off {server}?", { server }),
+      message: gt(
+        "New threads start without it. Turn it back on in this provider's settings in T3 Code.",
+      ),
+      confirmText: gt("Turn off"),
+      onConfirm: () => {
+        void mutateInstance({
+          environmentId: props.environmentId,
+          input: {
+            patch: {},
+            providerInstanceMutation: {
+              operation: "setMcpServerEnabled",
+              instanceId,
+              server,
+              enabled: false,
+            },
+          },
+        });
+      },
+    });
+  };
   // A sign-in notice opens its sheet instead; a nested button would be out of VoiceOver's reach.
-  const canExpand = row.canExpand && notifiedSubagentThreadId === undefined && !opensMcpSignIn;
+  const canExpand =
+    row.canExpand && notifiedSubagentThreadId === undefined && !opensMcpSignIn && !offersMcpTurnOff;
   const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
   const fetchedItem = fetchedDetail.data?.item ?? null;
   const isRead = toolGroupAction(row.workEntry) === "read";
@@ -1230,7 +1281,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         accessibilityRole={
           notifiedSubagentThreadId !== undefined
             ? "link"
-            : canExpand || opensMcpSignIn
+            : canExpand || opensMcpSignIn || offersMcpTurnOff
               ? "button"
               : undefined
         }
@@ -1239,18 +1290,22 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             ? gt("{preview}, tool call failed", { preview: accessiblePreview })
             : mcpSignInTarget !== null && mcpSignedIn
               ? gt("{preview}, signed in", { preview: accessiblePreview })
-              : accessiblePreview
+              : startupFailure !== undefined && mcpTurnedOff
+                ? gt("{preview}, turned off", { preview: accessiblePreview })
+                : accessiblePreview
         }
         accessibilityHint={
           notifiedSubagentThreadId !== undefined
             ? gt("Opens this agent's thread. Long press to copy.")
             : opensMcpSignIn
               ? gt("Opens the sign-in. Long press to copy.")
-              : canExpand
-                ? expanded
-                  ? gt("Double tap to hide full details. Long press to copy.")
-                  : gt("Double tap to show full details. Long press to copy.")
-                : gt("Long press to copy.")
+              : offersMcpTurnOff
+                ? gt("Asks to turn this MCP server off. Long press to copy.")
+                : canExpand
+                  ? expanded
+                    ? gt("Double tap to hide full details. Long press to copy.")
+                    : gt("Double tap to show full details. Long press to copy.")
+                  : gt("Long press to copy.")
         }
         accessibilityState={canExpand ? { expanded } : undefined}
         onPress={() => {
@@ -1264,6 +1319,11 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           if (opensMcpSignIn) {
             void Haptics.selectionAsync();
             setMcpSignInOpen(true);
+            return;
+          }
+          if (offersMcpTurnOff) {
+            void Haptics.selectionAsync();
+            turnOffMcpServer();
             return;
           }
           if (canExpand) {
@@ -1342,6 +1402,15 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               )}
             >
               {mcpSignedIn ? <T>Signed in</T> : <T>Sign in</T>}
+            </Text>
+          ) : offersMcpTurnOff || mcpTurnedOff ? (
+            <Text
+              className={cn(
+                "pr-1 font-t3-medium text-sm",
+                mcpTurnedOff ? "text-foreground-muted" : "text-primary",
+              )}
+            >
+              {mcpTurnedOff ? gt("Turned off") : gt("Turn off")}
             </Text>
           ) : null}
           {failed && toolIcon !== undefined ? (

@@ -1,3 +1,5 @@
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { Spinner } from "~/components/ui/spinner";
 
 import {
@@ -861,6 +863,7 @@ export function ProviderInstanceCard({
 }: ProviderInstanceCardProps) {
   const gt = useGT();
   const m = useMessages();
+  const mutateInstance = useAtomCommand(serverEnvironment.mutateProviderInstance);
   const enabled = projectOverride?.effectiveEnabled ?? resolveProviderInstanceEnabled(instance);
   const effectiveProvider = liveProvider && { ...liveProvider, enabled };
   const compatibility = enabled ? liveProvider?.compatibilityAdvisory : undefined;
@@ -1473,6 +1476,39 @@ export function ProviderInstanceCard({
             }
           />
         ) : null}
+        {environmentId &&
+          !projectOverride &&
+          instance.disabledMcpServers?.map((server) => (
+            <SettingsRow
+              key={server}
+              title={<code className="text-foreground">{server}</code>}
+              description={gt("MCP server turned off in T3 Code. New threads start without it.")}
+              control={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={readOnly}
+                  onClick={() =>
+                    void mutateInstance({
+                      environmentId,
+                      input: {
+                        patch: {},
+                        providerInstanceMutation: {
+                          operation: "setMcpServerEnabled",
+                          instanceId,
+                          server,
+                          enabled: true,
+                        },
+                      },
+                    })
+                  }
+                  aria-label={gt("Turn {server} back on", { server })}
+                >
+                  <T>Turn on</T>
+                </Button>
+              }
+            />
+          ))}
       </SettingsSection>
 
       {setup || environmentFields.length > 0 ? (

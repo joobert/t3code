@@ -13232,5 +13232,13 @@
   "a93c575a60f05b62": "Ask before closing terminals that have running processes.",
   "7ce4db33f789c0c2": "Keep T3 Code running in the system tray when closing the app window.",
   "a3556a680c0811b5": "hide mcp server sign in login oauth auth warning notice chat",
-  "10320d2f5627e8e3": "system tray hide window background close desktop app"
+  "10320d2f5627e8e3": "system tray hide window background close desktop app",
+  "a2c5c93a5fd8858a": "{server}을(를) 끌 수 없습니다",
+  "bc7fafc83e75ef7a": "새 스레드에서는 {server}이(가) 꺼집니다",
+  "ae7c4b3056f8e47a": "이 공급자의 설정에서 다시 켤 수 있습니다.",
+  "fb565ad675fe6078": "T3 Code에서 {server} 끄기",
+  "2f534072153fe558": "꺼짐",
+  "a780192787ba0339": "끄기",
+  "9147ab30afa0cfbf": "T3 Code에서 MCP 서버를 껐습니다. 새 스레드는 이 서버 없이 시작됩니다.",
+  "5ab75978563ce0d2": "{server} 다시 켜기"
 }

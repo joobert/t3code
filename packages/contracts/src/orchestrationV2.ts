@@ -1832,6 +1832,12 @@ const OrchestrationV2SystemNoticeLevel = Schema.Literals(["info", "warning", "er
 /** A notice about an MCP server that a sign-in from the thread would fix. */
 const OrchestrationV2McpSignIn = Schema.Struct({ server: Schema.String });
 
+/** A notice about an MCP server that failed to start, which T3 can start the agent without. */
+const OrchestrationV2McpStartupFailure = Schema.Struct({
+  server: Schema.String,
+  instanceId: ProviderInstanceId,
+});
+
 /** A same-harness model or effort change that took effect with this message. */
 export const OrchestrationV2ModelSwitch = Schema.Struct({
   from: ModelSelection,
@@ -2134,6 +2140,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+    mcpStartupFailure: Schema.optional(OrchestrationV2McpStartupFailure),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -3046,6 +3053,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     message: Schema.String,
     level: Schema.optional(OrchestrationV2SystemNoticeLevel),
     mcpSignIn: Schema.optional(OrchestrationV2McpSignIn),
+    mcpStartupFailure: Schema.optional(OrchestrationV2McpStartupFailure),
   }),
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,

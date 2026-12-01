@@ -5910,5 +5910,10 @@
   "f0dd2a6ab5be5bf0": "{status, select, inProgress {Поиск пул-реквестов} completed {Выполнен поиск пул-реквестов} failed {Не удалось выполнить поиск пул-реквестов} declined {Поиск пул-реквестов отклонён} stopped {Поиск пул-реквестов остановлен} other {Поиск пул-реквестов}}",
   "4522443557bd4c87": "Notices",
   "5976010a81c66d17": "Hide MCP sign-in warnings",
-  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers."
+  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers.",
+  "13fc25b239161e26": "Отключить {server}?",
+  "cb91e98887fc126d": "Новые треды запускаются без него. Снова включить его можно в настройках этого провайдера в T3 Code.",
+  "b949b82e792e349d": "Отключить",
+  "b31edeb207dc888f": "{preview}, отключено",
+  "774f08e80c6b0004": "Предлагает отключить этот MCP-сервер. Нажмите и удерживайте, чтобы скопировать."
 }

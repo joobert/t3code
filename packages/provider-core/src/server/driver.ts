@@ -125,6 +125,8 @@ export interface ProviderDriverCreateInput<Config> {
    * allowed. Read it on each probe: it changes without recreating the instance.
    */
   readonly usageAccess?: Effect.Effect<boolean>;
+  /** MCP servers the user turned off for this instance. Read it per session; it changes live. */
+  readonly disabledMcpServers?: Effect.Effect<ReadonlyArray<string>>;
   readonly config: Config;
 }
 

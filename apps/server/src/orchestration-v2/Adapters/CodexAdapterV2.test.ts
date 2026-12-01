@@ -3190,6 +3190,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         alpha: { command: "python3" },
         beta: { command: "node" },
       };
+      let disabled = ["remote", "plugin_server"];
+      configuredMcpServers.remote = { url: "https://example.com/mcp" };
       let loaded = false;
       let loadedConfig: Record<string, unknown> = {};
       let turnSeq = 0;
@@ -3300,6 +3302,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         settings: DEFAULT_CODEX_SETTINGS,
         environment: {},
         clientFactory: { open: () => Effect.succeed(client) },
+        disabledMcpServers: Effect.sync(() => disabled),
         digest: yield* Digest.Digest,
         fileSystem: yield* FileSystem.FileSystem,
         idAllocator: yield* IdAllocator.IdAllocatorV2,
@@ -3331,11 +3334,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           );
         });
 
+      assert.equal(loadedConfig["mcp_servers.remote.enabled"], false);
+      assert.deepEqual(loadedConfig["mcp_servers.plugin_server"], {
+        enabled: false,
+        command: process.execPath,
+      });
       yield* turn("attempt-1");
+      disabled = ["beta"];
       configuredMcpServers = { alpha: { command: "python3" } };
       yield* turn("attempt-2");
 
       assert.equal(turnSeq, 2);
+      assert.deepEqual(loadedConfig["mcp_servers.beta"], {
+        enabled: false,
+        command: process.execPath,
+      });
+      assert.notProperty(loadedConfig, "mcp_servers.remote.enabled");
+      assert.notProperty(loadedConfig, "mcp_servers.plugin_server");
       assert.equal(loadedConfig["mcp_servers.alpha.env.T3CODE_THREAD_ID"], threadId);
     }).pipe(
       Effect.scoped,
@@ -4695,12 +4710,22 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.firstTerminal;
         const notices = harness.events.flatMap((event) =>
           event.type === "turn_item.updated" && event.turnItem.type === "system_notice"
-            ? [[event.turnItem.title, event.turnItem.mcpSignIn?.server ?? null]]
+            ? [
+                [
+                  event.turnItem.title,
+                  event.turnItem.mcpSignIn?.server ?? null,
+                  event.turnItem.mcpStartupFailure ?? null,
+                ],
+              ]
             : [],
         );
         assert.deepEqual(notices, [
-          ["MCP server example_mcp failed to start", null],
-          ["MCP server login_mcp failed to start", "login_mcp"],
+          [
+            "MCP server example_mcp failed to start",
+            null,
+            { server: "example_mcp", instanceId: "codex" },
+          ],
+          ["MCP server login_mcp failed to start", "login_mcp", null],
         ]);
       }).pipe(
         Effect.provide(

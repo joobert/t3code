@@ -226,6 +226,18 @@ export function applyProviderInstanceMutation(
   const providerInstances = { ...settings.providerInstances };
   if (mutation.operation === "upsert" || mutation.operation === "create") {
     providerInstances[mutation.instanceId] = mutation.instance;
+  } else if (mutation.operation === "setMcpServerEnabled") {
+    const instance = providerInstances[mutation.instanceId] ?? {
+      driver: ProviderDriverKind.make("codex"),
+    };
+    const { disabledMcpServers = [], ...rest } = instance;
+    if (disabledMcpServers.includes(mutation.server) === !mutation.enabled) return settings;
+    const next = mutation.enabled
+      ? disabledMcpServers.filter((name) => name !== mutation.server)
+      : [...disabledMcpServers, mutation.server];
+    providerInstances[mutation.instanceId] = next.length
+      ? { ...rest, disabledMcpServers: next }
+      : rest;
   } else {
     delete providerInstances[mutation.instanceId];
   }
@@ -292,6 +304,19 @@ function ensureProviderInstanceMutationAllowed(
   mutation: ProviderInstanceMutation,
   settingsPath: string,
 ): Effect.Effect<void, ServerSettingsError> {
+  if (
+    mutation.operation === "setMcpServerEnabled" &&
+    (settings.providerInstances[mutation.instanceId]?.driver ?? mutation.instanceId) !== "codex"
+  ) {
+    return Effect.fail(
+      new ServerSettingsError({
+        settingsPath,
+        operation: "write-file",
+        providerInstanceId: mutation.instanceId,
+        cause: new Error("The Codex instance that reported this failure is no longer available."),
+      }),
+    );
+  }
   if (
     mutation.operation === "create" &&
     Object.hasOwn(settings.providerInstances, mutation.instanceId)

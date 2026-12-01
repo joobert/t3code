@@ -5878,5 +5878,10 @@
   "f0dd2a6ab5be5bf0": "{status, select, inProgress {Buscando pull requests} completed {Pull requests buscados} failed {Falha ao buscar pull requests} declined {Busca de pull requests recusada} stopped {Busca de pull requests interrompida} other {Buscando pull requests}}",
   "4522443557bd4c87": "Notices",
   "5976010a81c66d17": "Hide MCP sign-in warnings",
-  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers."
+  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers.",
+  "13fc25b239161e26": "Desativar {server}?",
+  "cb91e98887fc126d": "Novas conversas começam sem ele. Ative-o novamente nas configurações deste provedor no T3 Code.",
+  "b949b82e792e349d": "Desativar",
+  "b31edeb207dc888f": "{preview}, desativado",
+  "774f08e80c6b0004": "Pergunta se deseja desativar este servidor MCP. Mantenha pressionado para copiar."
 }

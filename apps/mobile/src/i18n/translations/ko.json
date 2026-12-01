@@ -5862,5 +5862,10 @@
   "f0dd2a6ab5be5bf0": "{status, select, inProgress {풀 리퀘스트 검색 중} completed {풀 리퀘스트를 검색했습니다} failed {풀 리퀘스트를 검색하지 못했습니다} declined {풀 리퀘스트 검색이 거부되었습니다} stopped {풀 리퀘스트 검색을 중지했습니다} other {풀 리퀘스트 검색 중}}",
   "4522443557bd4c87": "Notices",
   "5976010a81c66d17": "Hide MCP sign-in warnings",
-  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers."
+  "8ba4b15d7706959e": "Hide notices in chat prompting you to sign in to MCP servers.",
+  "13fc25b239161e26": "{server}을(를) 끌까요?",
+  "cb91e98887fc126d": "새 스레드는 이 서버 없이 시작됩니다. T3 Code에서 이 공급자의 설정으로 다시 켤 수 있습니다.",
+  "b949b82e792e349d": "끄기",
+  "b31edeb207dc888f": "{preview}, 꺼짐",
+  "774f08e80c6b0004": "이 MCP 서버를 끌지 묻습니다. 길게 눌러 복사합니다."
 }
