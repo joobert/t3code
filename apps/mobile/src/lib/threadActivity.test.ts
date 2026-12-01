@@ -2364,3 +2364,36 @@ it("caps live thought previews while preserving reasoning detail", () => {
   expect(JSON.parse(activity.getFullDetail()!).item).toMatchObject({ text });
   expect(activity.getCopyText()).toContain(text);
 });
+
+it("hides MCP sign-in warnings when hideMcpSignInWarnings is enabled while keeping other notices", () => {
+  const at = "2026-06-20T00:00:02.000Z";
+  const mcpNotice: OrchestrationV2TurnItem = {
+    ...base("mcp-signin", at, 1),
+    type: "system_notice",
+    title: "MCP server slack needs a sign-in",
+    message: "The slack MCP server needs a sign-in before Claude can use it.",
+    mcpSignIn: { server: "slack" },
+  };
+  const otherNotice: OrchestrationV2TurnItem = {
+    ...base("other-notice", at, 2),
+    type: "system_notice",
+    title: "Server restarted",
+    message: "The server restarted.",
+  };
+  const feed = buildThreadFeed([
+    projected(userMessage(), 0),
+    projected(mcpNotice, 1),
+    projected(otherNotice, 2),
+  ]);
+  const activityIds = (hideMcpSignInWarnings: boolean) =>
+    deriveThreadFeedPresentation(feed, null, new Set([runId]), new Set(), null, false, undefined, {
+      toolCallVisibility: "showAll",
+      hideMcpSignInWarnings,
+      revealedMessageId: null,
+    }).flatMap((row) =>
+      row.type === "activity-group" ? row.activities.map((a) => a.projectedItem.item.id) : [],
+    );
+
+  expect(activityIds(false)).toEqual(["mcp-signin", "other-notice"]);
+  expect(activityIds(true)).toEqual(["other-notice"]);
+});

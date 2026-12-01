@@ -184,6 +184,7 @@ export interface Preferences {
   readonly toolCallVisibility?: ToolCallVisibility;
   /** Thread list card layout, stored like the web client's `sidebarRowLayout`. */
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
+  readonly hideMcpSignInWarnings?: boolean;
   readonly workingShelfEnabled?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
@@ -283,6 +284,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
+    hideMcpSignInWarnings?: boolean;
     workingShelfEnabled?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
@@ -448,6 +450,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
         Array.isArray(ids) ? [[line, ids.filter((id) => typeof id === "string")]] : [],
       ),
     );
+  }
+  if (typeof parsed.hideMcpSignInWarnings === "boolean") {
+    preferences.hideMcpSignInWarnings = parsed.hideMcpSignInWarnings;
   }
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;

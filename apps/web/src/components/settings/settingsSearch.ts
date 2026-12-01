@@ -547,6 +547,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "hide-mcp-sign-in-warnings",
+    title: msg("Hide MCP sign-in warnings"),
+    to: "/settings/chat",
+    searchTerms: [msg("hide mcp server sign in login oauth auth warning notice chat")],
+  },
+  {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
     to: "/settings/chat",

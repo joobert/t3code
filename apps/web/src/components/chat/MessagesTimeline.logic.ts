@@ -34,6 +34,7 @@ import {
   type ViewedImage,
   liveThoughtLine,
   workEntryHiddenByToolCallVisibility,
+  workEntryIsMcpSignInWarning,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   deriveRevertTurnCountByUserMessageId,
@@ -1559,6 +1560,7 @@ function timelineRowEntries(
     MessagesTimelineRowsInput,
     | "timelineEntries"
     | "toolCallVisibility"
+    | "hideMcpSignInWarnings"
     | "revealedMessageId"
     | "isWorking"
     | "latestRun"
@@ -1567,7 +1569,12 @@ function timelineRowEntries(
   >,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
-  const entries = input.timelineEntries;
+  const entries =
+    input.hideMcpSignInWarnings === true
+      ? input.timelineEntries.filter(
+          (entry) => entry.kind !== "work" || !workEntryIsMcpSignInWarning(entry.entry),
+        )
+      : input.timelineEntries;
   let shown = entries;
   if (visibility === "zen") {
     const answering = input.isWorking && input.latestRun?.turnEnded !== true;
@@ -1611,6 +1618,7 @@ function deriveTimelineTurnFolds(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "hideMcpSignInWarnings"
     | "revealedMessageId"
   >,
 ) {
@@ -1657,6 +1665,7 @@ export function deriveMessagesTimelineRows(
     availableRevertTurnCounts?: ReadonlySet<number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
     toolCallVisibility?: ToolCallVisibility;
+    hideMcpSignInWarnings?: boolean;
     revealedMessageId?: MessageId | null;
   },
   resolve: MessageResolver = m,
@@ -2584,6 +2593,7 @@ export function timelineTurnFoldRunIdsByEntryId(
     | "runlessWorkActive"
     | "runningRunId"
     | "toolCallVisibility"
+    | "hideMcpSignInWarnings"
     | "revealedMessageId"
   >,
 ): ReadonlyMap<string, RunId> {

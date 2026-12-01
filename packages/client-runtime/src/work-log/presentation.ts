@@ -423,6 +423,14 @@ export function workEntryHiddenByToolCallVisibility(
   return entry.toolLifecycleStatus === "completed" && !workEntryDisplayIndicatesToolFailure(entry);
 }
 
+export function workEntryIsMcpSignInWarning(entry: WorkLogPresentationEntry): boolean {
+  return (
+    entry.itemType === "system_notice" &&
+    entry.structuredPayload?.type === "system_notice" &&
+    entry.structuredPayload.mcpSignIn !== undefined
+  );
+}
+
 function workLogEntryIsLocalCodeSearch(entry: WorkLogPresentationEntry): boolean {
   return (
     entry.itemType === "file_search" ||

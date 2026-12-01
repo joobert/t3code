@@ -596,6 +596,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
 
   const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
+  const hideMcpSignInWarnings = useClientSettings((settings) => settings.hideMcpSignInWarnings);
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
   );
@@ -611,6 +612,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        hideMcpSignInWarnings,
         revealedMessageId,
       })
     : null;
@@ -655,6 +657,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         isWorking,
         runlessWorkActive,
         toolCallVisibility,
+        hideMcpSignInWarnings,
         revealedMessageId,
       })
     ).get(citedEntry.id);
@@ -717,6 +720,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     availableRevertTurnCounts,
     worktreeSetup,
     toolCallVisibility,
+    hideMcpSignInWarnings,
     revealedMessageId,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
@@ -1283,6 +1287,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     isWorking,
     runlessWorkActive,
     toolCallVisibility,
+    hideMcpSignInWarnings,
     rows,
     contentInsetEndAdjustment,
   });

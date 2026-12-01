@@ -600,6 +600,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
       ? [gt("Tool calls in chat")]
       : []),
+    ...(settings.hideMcpSignInWarnings !== DEFAULT_UNIFIED_SETTINGS.hideMcpSignInWarnings
+      ? [gt("Hide MCP sign-in warnings")]
+      : []),
     ...(settings.screenReaderAnnouncements !== DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements
       ? [gt("Screen reader announcements")]
       : []),
@@ -734,6 +737,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
       toolCallVisibility: DEFAULT_UNIFIED_SETTINGS.toolCallVisibility,
+      hideMcpSignInWarnings: DEFAULT_UNIFIED_SETTINGS.hideMcpSignInWarnings,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
       screenReaderWindowTitle: DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle,
       environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
@@ -1505,6 +1509,7 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="activity" title={gt("Activity")}>
         <ToolCallVisibilityRow />
+        <HideMcpSignInWarningsRow />
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt("Screen reader")}>
@@ -1566,6 +1571,38 @@ function ToolCallVisibilityRow() {
             ))}
           </SelectPopup>
         </Select>
+      }
+    />
+  );
+}
+
+function HideMcpSignInWarningsRow() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...setting("hide-mcp-sign-in-warnings")}
+      description={gt("Hide notices in chat prompting you to sign in to MCP servers.")}
+      resetAction={
+        settings.hideMcpSignInWarnings !== DEFAULT_UNIFIED_SETTINGS.hideMcpSignInWarnings ? (
+          <SettingResetButton
+            ariaLabel={gt("Reset hide MCP sign-in warnings to default")}
+            onClick={() =>
+              updateSettings({
+                hideMcpSignInWarnings: DEFAULT_UNIFIED_SETTINGS.hideMcpSignInWarnings,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <Switch
+          checked={settings.hideMcpSignInWarnings}
+          onCheckedChange={(checked) => updateSettings({ hideMcpSignInWarnings: Boolean(checked) })}
+          aria-label={gt("Hide MCP sign-in warnings")}
+        />
       }
     />
   );

@@ -5369,6 +5369,88 @@ describe("subagent continued by a later turn", () => {
       "closing-2",
     ]);
   });
+
+  it("hides MCP sign-in warnings when hideMcpSignInWarnings is enabled while keeping other notices", () => {
+    const noticeAt = DateTime.makeUnsafe("2026-03-09T10:00:01.000Z");
+    const runId = RunId.make("run-mcp");
+    const mcpNoticeItem: OrchestrationV2TurnItem = {
+      id: TurnItemId.make("item-mcp-signin"),
+      threadId: ThreadId.make("thread-1"),
+      runId,
+      nodeId: NodeId.make("node-1"),
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 1,
+      type: "system_notice",
+      status: "completed",
+      title: "MCP server slack needs a sign-in",
+      message: "The slack MCP server needs a sign-in before Claude can use it.",
+      mcpSignIn: { server: "slack" },
+      startedAt: noticeAt,
+      completedAt: noticeAt,
+      updatedAt: noticeAt,
+    };
+    const otherNoticeItem: OrchestrationV2TurnItem = {
+      ...mcpNoticeItem,
+      id: TurnItemId.make("item-other-notice"),
+      ordinal: 2,
+      title: "Server restarted",
+      message: "The server restarted.",
+      mcpSignIn: undefined,
+    };
+    const timelineEntries: TimelineEntry[] = [
+      {
+        id: "mcp-signin",
+        kind: "work",
+        createdAt: "2026-03-09T10:00:01.000Z",
+        entry: {
+          id: "mcp-signin",
+          createdAt: "2026-03-09T10:00:01.000Z",
+          label: mcpNoticeItem.message,
+          tone: "info",
+          itemType: "system_notice",
+          runId,
+          sourceActivityKind: "runtime.warning",
+          structuredPayload: mcpNoticeItem,
+        },
+      },
+      {
+        id: "other-notice",
+        kind: "work",
+        createdAt: "2026-03-09T10:00:02.000Z",
+        entry: {
+          id: "other-notice",
+          createdAt: "2026-03-09T10:00:02.000Z",
+          label: otherNoticeItem.message,
+          tone: "info",
+          itemType: "system_notice",
+          runId,
+          sourceActivityKind: "runtime.warning",
+          structuredPayload: otherNoticeItem,
+        },
+      },
+    ];
+
+    const shownRows = deriveMessagesTimelineRows({
+      timelineEntries,
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      hideMcpSignInWarnings: false,
+    });
+    expect(shownRows.map((row) => row.id)).toEqual(["mcp-signin", "other-notice"]);
+
+    const hiddenRows = deriveMessagesTimelineRows({
+      timelineEntries,
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      hideMcpSignInWarnings: true,
+    });
+    expect(hiddenRows.map((row) => row.id)).toEqual(["other-notice"]);
+  });
 });
 
 describe("isTimelineMinimapTurnVisible", () => {

@@ -36,6 +36,7 @@ import {
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
+  workEntryIsMcpSignInWarning,
 } from "@t3tools/client-runtime/work-log/presentation";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
@@ -1593,6 +1594,8 @@ function presentationRestart(
     previous.activeWorkStartedAt !== activeWorkStartedAt ||
     previous.runlessWorkActive !== runlessWorkActive ||
     previous.display.toolCallVisibility !== display.toolCallVisibility ||
+    (previous.display.hideMcpSignInWarnings ?? false) !==
+      (display.hideMcpSignInWarnings ?? false) ||
     previous.display.revealedMessageId !== display.revealedMessageId ||
     !setsEqual(previous.expandedRunIds, expandedRunIds) ||
     !setsEqual(previous.expandedWorkGroupIds, expandedWorkGroupIds)
@@ -1618,7 +1621,11 @@ function presentationRestart(
 
 const visibleActivityGroups = new WeakMap<
   ThreadFeedActivityGroup,
-  { readonly visibility: ToolCallVisibility; readonly group: ThreadFeedActivityGroup | null }
+  {
+    readonly visibility: ToolCallVisibility;
+    readonly hideMcpSignInWarnings: boolean;
+    readonly group: ThreadFeedActivityGroup | null;
+  }
 >();
 
 function zenKeepsActivity(activity: ThreadFeedActivity): boolean {
@@ -1636,21 +1643,25 @@ function zenKeepsActivity(activity: ThreadFeedActivity): boolean {
 function activityGroupForVisibility(
   entry: ThreadFeedActivityGroup,
   visibility: ToolCallVisibility,
+  hideMcpSignInWarnings: boolean,
 ): ThreadFeedActivityGroup | null {
   const cached = visibleActivityGroups.get(entry);
-  if (cached?.visibility === visibility) return cached.group;
-  const activities = entry.activities.filter((activity) =>
-    visibility === "zen"
+  if (cached?.visibility === visibility && cached.hideMcpSignInWarnings === hideMcpSignInWarnings) {
+    return cached.group;
+  }
+  const activities = entry.activities.filter((activity) => {
+    if (hideMcpSignInWarnings && workEntryIsMcpSignInWarning(activity.workEntry)) return false;
+    return visibility === "zen"
       ? zenKeepsActivity(activity)
-      : !workEntryHiddenByToolCallVisibility(activity.workEntry, visibility),
-  );
+      : !workEntryHiddenByToolCallVisibility(activity.workEntry, visibility);
+  });
   const group =
     activities.length === 0
       ? null
       : activities.length === entry.activities.length
         ? entry
         : { ...entry, activities };
-  visibleActivityGroups.set(entry, { visibility, group });
+  visibleActivityGroups.set(entry, { visibility, hideMcpSignInWarnings, group });
   return group;
 }
 
@@ -1745,11 +1756,13 @@ function liveAnswerPreview(feed: ReadonlyArray<ThreadFeedEntry>): string | null 
 
 export interface ThreadFeedDisplay {
   readonly toolCallVisibility: ToolCallVisibility;
+  readonly hideMcpSignInWarnings?: boolean;
   readonly revealedMessageId: MessageId | null;
 }
 
 const DEFAULT_THREAD_FEED_DISPLAY: ThreadFeedDisplay = {
   toolCallVisibility: "showAll",
+  hideMcpSignInWarnings: false,
   revealedMessageId: null,
 };
 
@@ -1798,6 +1811,7 @@ export function deriveThreadFeedPresentation(
   > = [];
   const retainedFeedIndices: number[] = [];
   const { toolCallVisibility, revealedMessageId } = display;
+  const hideMcpSignInWarnings = display.hideMcpSignInWarnings === true;
   const isWorking = activeWorkStartedAt !== null && latestRun?.status !== "preparing";
   const activeRunId = unsettledRunId(latestRun);
   const zen = toolCallVisibility === "zen";
@@ -1819,8 +1833,11 @@ export function deriveThreadFeedPresentation(
       if (!firstEntryByRun.has(runId)) firstEntryByRun.set(runId, index);
       lastEntryByRun.set(runId, index);
     }
-    if (entry.type === "activity-group" && toolCallVisibility !== "showAll") {
-      const shown = activityGroupForVisibility(entry, toolCallVisibility);
+    if (
+      entry.type === "activity-group" &&
+      (toolCallVisibility !== "showAll" || hideMcpSignInWarnings)
+    ) {
+      const shown = activityGroupForVisibility(entry, toolCallVisibility, hideMcpSignInWarnings);
       if (shown === null) continue;
       entry = shown;
     } else if (

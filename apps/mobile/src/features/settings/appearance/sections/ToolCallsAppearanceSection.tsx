@@ -9,6 +9,7 @@ import { ListChoiceRow } from "../../../../components/ui/ListChoiceRow";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../../state/preferences";
 import { useAtomCommand } from "../../../../state/use-atom-command";
 import { SettingsSection } from "../../components/SettingsSection";
+import { SettingsSwitchRow } from "../../components/SettingsSwitchRow";
 
 const TOOL_CALL_VISIBILITY_OPTIONS: ReadonlyArray<{
   readonly value: ToolCallVisibility;
@@ -28,6 +29,8 @@ export function ToolCallsAppearanceSection() {
   const selected = AsyncResult.isSuccess(preferences)
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : null;
+  const hideMcpSignInWarnings =
+    AsyncResult.isSuccess(preferences) && preferences.value.hideMcpSignInWarnings === true;
 
   return (
     <View className="gap-3">
@@ -50,6 +53,20 @@ export function ToolCallsAppearanceSection() {
           Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen
           shows only final answers. Approvals, questions, and errors always show.
         </T>
+      </Text>
+      <SettingsSection title={gt("Notices")}>
+        <SettingsSwitchRow
+          icon="exclamationmark.circle"
+          label={gt("Hide MCP sign-in warnings")}
+          value={hideMcpSignInWarnings}
+          disabled={selected === null}
+          onValueChange={(value) => {
+            void savePreferences({ hideMcpSignInWarnings: value });
+          }}
+        />
+      </SettingsSection>
+      <Text className="px-2 text-sm text-foreground-muted">
+        <T>Hide notices in chat prompting you to sign in to MCP servers.</T>
       </Text>
     </View>
   );
