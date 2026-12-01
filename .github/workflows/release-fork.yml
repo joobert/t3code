@@ -64,6 +64,12 @@ jobs:
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
 
+      # On a cache hit setup-ci-deps puts vp on PATH as a POSIX path, which
+      # Node's spawn in the build script cannot resolve on Windows.
+      - name: Expose vp to Windows processes
+        shell: bash
+        run: cygpath -w "$HOME/.vite-plus/bin" >> "$GITHUB_PATH"
+
       # The resource monitor's dependencies outpace the runner image's Rust.
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
