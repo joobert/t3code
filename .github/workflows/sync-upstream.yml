@@ -1,0 +1,130 @@
+# Fork-only: merges pingdotgg/t3code main into this fork's main every day.
+#
+# A clean merge that typechecks is pushed straight to main. A conflict or a
+# type error pushes nothing; the run fails and its summary lists what to fix.
+#
+# Setup:
+#   1. Actions tab → enable workflows for this fork.
+#   2. Add a repo secret UPSTREAM_SYNC_TOKEN: a fine-grained PAT for this repo
+#      with Contents and Workflows read/write. GITHUB_TOKEN cannot push the
+#      upstream commits that change .github/workflows.
+#
+# Upstream's own workflows target its paid runners and secrets, so each run
+# disables every workflow here except this one.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: pingdotgg/t3code
+  UPSTREAM_BRANCH: main
+
+jobs:
+  sync:
+    name: Merge upstream
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Require sync token
+        env:
+          SYNC_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Add the UPSTREAM_SYNC_TOKEN secret (see the top of sync-upstream.yml)."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "result=current" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with $UPSTREAM_REPO." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if git merge --no-edit -m "Merge upstream $UPSTREAM_REPO $UPSTREAM_BRANCH into main" FETCH_HEAD; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          {
+            echo "## Upstream merge conflicts"
+            echo
+            echo "These files conflict with this fork's changes:"
+            echo
+            git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/'
+            echo
+            echo "Resolve locally, then push main:"
+            echo
+            echo '```sh'
+            echo "git remote add upstream https://github.com/$UPSTREAM_REPO.git  # once"
+            echo "git switch main && git pull && git fetch upstream"
+            echo "git merge upstream/$UPSTREAM_BRANCH"
+            echo "vp install && vp run typecheck"
+            echo "git commit --no-edit && git push"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          git merge --abort
+          echo "result=conflict" >> "$GITHUB_OUTPUT"
+
+      - name: Setup dependencies
+        if: steps.merge.outputs.result == 'merged'
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Typecheck
+        id: typecheck
+        if: steps.merge.outputs.result == 'merged'
+        run: vp run typecheck
+
+      - name: Push main
+        if: steps.merge.outputs.result == 'merged' && steps.typecheck.outcome == 'success'
+        run: |
+          git push origin HEAD:main
+          echo "Merged upstream into main as $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report type errors
+        if: failure() && steps.typecheck.outcome == 'failure'
+        run: |
+          {
+            echo "## Upstream merged cleanly but fails typecheck"
+            echo
+            echo "Nothing was pushed. Merge \`upstream/$UPSTREAM_BRANCH\` locally, fix the type errors in the log above, and push main."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Disable upstream workflows
+        if: always() && steps.merge.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow list --all --json id,path,state \
+            --jq '.[] | select(.state == "active" and .path != ".github/workflows/sync-upstream.yml") | .id' |
+            xargs -r -n1 gh workflow disable
+
+      - name: Fail on conflicts
+        if: steps.merge.outputs.result == 'conflict'
+        run: exit 1
