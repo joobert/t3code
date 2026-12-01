@@ -1115,6 +1115,38 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     }),
   );
 
+  it.effect("re-reads limits once after a burst of turn usage reports settles", () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0);
+      const secondRead = yield* Deferred.make<void>();
+      const limits = {
+        checkedAt: "2026-10-09T12:00:00.000Z",
+        windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 10 }],
+      } satisfies ServerProviderUsageLimits;
+      const harness = yield* makeHarness({
+        probeUsage: Ref.updateAndGet(reads, (count) => count + 1).pipe(
+          Effect.tap((count) =>
+            count === 2 ? Deferred.succeed(secondRead, undefined) : Effect.void,
+          ),
+          Effect.as(limits),
+        ),
+      });
+      const published = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+      yield* harness.initialize;
+      yield* published;
+      expect(yield* Ref.get(reads)).toBe(1);
+
+      yield* harness.provider.onTurnUsageReported;
+      yield* TestClock.adjust("2 seconds");
+      yield* harness.provider.onTurnUsageReported;
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* Ref.get(reads)).toBe(1);
+      yield* TestClock.adjust("1 second");
+      yield* Deferred.await(secondRead);
+      expect(yield* Ref.get(reads)).toBe(2);
+    }),
+  );
+
   it.effect("reports ready and starts sessions while one shared quota read is pending", () =>
     Effect.gen(function* () {
       const reads = yield* Ref.make(0);

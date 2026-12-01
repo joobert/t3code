@@ -52,6 +52,7 @@ const HEALTH_CHECK_TIMEOUT_MS = 90_000;
 const SIGN_IN_MESSAGE = "Sign in with Google to use Antigravity.";
 const AUTH_UNCHECKED_MESSAGE =
   "Antigravity is installed. Google account access is not checked yet.";
+const TURN_USAGE_READ_DELAY = "3 seconds";
 // Set while a finished quota read republishes, so that health check does not read again.
 const PublishingUsage = Context.Reference<boolean>("t3/provider/AntigravityPublishingUsage", {
   defaultValue: () => false,
@@ -356,7 +357,15 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       { onlyIfMissing: true, startImmediately: false },
     );
   });
+  // agy reports no live quota during a turn, unlike Codex and Claude. A finished reply's usage
+  // report schedules one read after the burst settles; each report restarts the wait.
+  const turnUsageRead = yield* FiberHandle.make();
+  const onTurnUsageReported = FiberHandle.run(
+    turnUsageRead,
+    Effect.sleep(TURN_USAGE_READ_DELAY).pipe(Effect.andThen(refreshUsage())),
+  ).pipe(Effect.asVoid);
   const resetUsage = Effect.gen(function* () {
+    yield* FiberHandle.clear(turnUsageRead);
     yield* FiberHandle.clear(usageRead);
     if (options.clearUsage) yield* options.clearUsage;
   });
@@ -660,6 +669,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,
+    onTurnUsageReported,
     // The new sign-in may be another account. Clear and republish its limits so a failed read
     // cannot fall back to them; the session start then reads the new account's limits.
     onSignedIn: resetUsage.pipe(

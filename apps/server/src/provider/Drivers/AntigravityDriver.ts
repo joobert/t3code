@@ -711,6 +711,7 @@ export const AntigravityDriver: ProviderDriver<
         if (event._tag === "ConfigOptionsUpdated") {
           return provider.onConfigOptionsUpdated(event.configOptions);
         }
+        if (event._tag === "UsageUpdated") return provider.onTurnUsageReported;
         return event._tag === "AvailableCommandsUpdated"
           ? provider.onAvailableCommands(event.availableCommands, cwd)
           : Effect.void;
