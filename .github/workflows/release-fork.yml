@@ -81,7 +81,23 @@ jobs:
         id: version
         shell: bash
         run: |
-          base="$(node -p "require('./apps/desktop/package.json').version")"
+          pkg_version="$(node -p "require('./apps/desktop/package.json').version")"
+          upstream_version=""
+          if [ -f .github/upstream-version ]; then
+            upstream_version="$(tr -d '[:space:]' < .github/upstream-version)"
+          fi
+          base="$(node -e '
+            const [a, b] = process.argv.slice(1);
+            const parse = (v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0);
+            if (!b) { console.log(a); process.exit(0); }
+            const pa = parse(a), pb = parse(b);
+            for (let i = 0; i < 3; i++) {
+              if (pb[i] > pa[i]) { console.log(b); process.exit(0); }
+              if (pa[i] > pb[i]) { console.log(a); process.exit(0); }
+            }
+            console.log(a);
+          ' "$pkg_version" "$upstream_version")"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "version=${base}-fork.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
       # UNTRUSTED_BUNDLE skips the V8 compile cache, which only a native Windows
@@ -121,6 +137,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_VERSION: ${{ steps.version.outputs.base }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           shopt -s nullglob
@@ -133,5 +150,5 @@ jobs:
           gh release create "v$VERSION" "${assets[@]}" \
             --target "$GITHUB_SHA" \
             --title "T3 Code $VERSION" \
-            --notes "Windows x64 build of joobert/t3code main at $GITHUB_SHA." \
+            --notes "Windows x64 build of joobert/t3code main (upstream v$BASE_VERSION) at $GITHUB_SHA." \
             --latest

@@ -1,10 +1,15 @@
-# Fork-only: merges pingdotgg/t3code main into this fork's main every day.
+# Fork-only: checks pingdotgg/t3code for new stable releases and merges them
+# into this fork's main.
 #
-# A clean merge that typechecks is pushed straight to main. A conflict or a
-# type error pushes nothing; the run fails and its summary lists what to fix.
+# A clean merge (including automatic resolution of mechanical conflicts like
+# i18n catalogs and test shard weights) that passes i18n:check and typecheck is
+# pushed straight to main, which triggers release-fork.yml. If real conflicts or
+# check failures block the sync, nothing is pushed and this workflow opens (or
+# updates) a GitHub issue labeled `upstream-sync` so the fork never falls behind
+# silently.
 #
 # Setup:
-#   1. Actions tab → enable workflows for this fork.
+#   1. Actions tab -> enable workflows for this fork.
 #   2. Add a repo secret UPSTREAM_SYNC_TOKEN: a fine-grained PAT for this repo
 #      with Contents and Workflows read/write. GITHUB_TOKEN cannot push the
 #      upstream commits that change .github/workflows.
@@ -15,12 +20,18 @@ name: Sync upstream
 
 on:
   schedule:
-    - cron: "17 9 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional upstream release tag to sync (e.g. v0.1.14). Defaults to latest stable release."
+        required: false
+        type: string
 
 permissions:
   contents: read
   actions: write
+  issues: write
 
 concurrency:
   group: sync-upstream
@@ -28,11 +39,11 @@ concurrency:
 
 env:
   UPSTREAM_REPO: pingdotgg/t3code
-  UPSTREAM_BRANCH: main
+  ISSUE_LABEL: upstream-sync
 
 jobs:
   sync:
-    name: Merge upstream
+    name: Sync upstream release
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -45,6 +56,26 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve latest upstream release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$(gh api "repos/$UPSTREAM_REPO/releases/latest" --jq '.tag_name')"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a stable release tag (vX.Y.Z), got '$tag'."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/$UPSTREAM_REPO/releases/tag/$tag" >> "$GITHUB_OUTPUT"
+          echo "Target upstream release: $tag"
+
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -52,68 +83,231 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
 
-      - name: Merge upstream
+      - name: Merge upstream release
         id: merge
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
-          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+          git fetch --no-tags upstream "refs/tags/$TAG:refs/tags/$TAG"
 
-          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+          if git merge-base --is-ancestor "refs/tags/$TAG" HEAD; then
             echo "result=current" >> "$GITHUB_OUTPUT"
-            echo "Already up to date with $UPSTREAM_REPO." >> "$GITHUB_STEP_SUMMARY"
+            echo "Already up to date with $UPSTREAM_REPO $TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          if git merge --no-edit -m "Merge upstream $UPSTREAM_REPO $UPSTREAM_BRANCH into main" FETCH_HEAD; then
-            echo "result=merged" >> "$GITHUB_OUTPUT"
-            exit 0
+          # Preserve current fork i18n catalogs in case we auto-resolve translation conflicts.
+          mkdir -p "$RUNNER_TEMP/fork-i18n"
+          for app in desktop mobile web; do
+            if [ -d "apps/$app/src/i18n/translations" ]; then
+              mkdir -p "$RUNNER_TEMP/fork-i18n/$app"
+              cp "apps/$app/src/i18n/translations/"*.json "$RUNNER_TEMP/fork-i18n/$app/"
+            fi
+          done
+
+          needs_i18n="false"
+          if ! git merge --no-commit --no-ff "refs/tags/$TAG"; then
+            real_conflicts=()
+            while IFS= read -r file; do
+              [ -z "$file" ] && continue
+              case "$file" in
+                apps/*/src/i18n/translations/*.json)
+                  git checkout --theirs -- "$file"
+                  git add -- "$file"
+                  needs_i18n="true"
+                  ;;
+                apps/server/src/testUtils/shardWeights.json)
+                  git checkout --theirs -- "$file"
+                  git add -- "$file"
+                  ;;
+                *)
+                  real_conflicts+=("$file")
+                  ;;
+              esac
+            done < <(git diff --name-only --diff-filter=U)
+
+            if [ "${#real_conflicts[@]}" -gt 0 ]; then
+              printf '%s\n' "${real_conflicts[@]}" > "$RUNNER_TEMP/conflicts.txt"
+              {
+                echo "## Upstream sync blocked on $TAG (merge conflicts)"
+                echo
+                echo "These files conflict with this fork's changes:"
+                echo
+                sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt"
+              } >> "$GITHUB_STEP_SUMMARY"
+              git merge --abort
+              echo "result=conflict" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
 
-          {
-            echo "## Upstream merge conflicts"
-            echo
-            echo "These files conflict with this fork's changes:"
-            echo
-            git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/'
-            echo
-            echo "Resolve locally, then push main:"
-            echo
-            echo '```sh'
-            echo "git remote add upstream https://github.com/$UPSTREAM_REPO.git  # once"
-            echo "git switch main && git pull && git fetch upstream"
-            echo "git merge upstream/$UPSTREAM_BRANCH"
-            echo "vp install && vp run typecheck"
-            echo "git commit --no-edit && git push"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          git merge --abort
-          echo "result=conflict" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$VERSION" > .github/upstream-version
+          git add .github/upstream-version
+          echo "needs_i18n=$needs_i18n" >> "$GITHUB_OUTPUT"
+          echo "result=merged" >> "$GITHUB_OUTPUT"
 
       - name: Setup dependencies
         if: steps.merge.outputs.result == 'merged'
         uses: ./.github/actions/setup-ci-deps
 
+      - name: Regenerate i18n catalogs
+        id: i18n
+        if: steps.merge.outputs.result == 'merged'
+        env:
+          NEEDS_I18N: ${{ steps.merge.outputs.needs_i18n }}
+        run: |
+          set -euo pipefail
+          if [ "$NEEDS_I18N" != "true" ] && vp run i18n:check; then
+            exit 0
+          fi
+
+          for app in apps/web apps/mobile apps/desktop; do
+            (cd "$app" && vp run i18n:generate)
+          done
+
+          # Restore any previously translated fork strings where gt generate seeded English.
+          node - "$RUNNER_TEMP/fork-i18n" <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const backupRoot = process.argv[2];
+          for (const app of ["desktop", "mobile", "web"]) {
+            const dir = path.join("apps", app, "src", "i18n", "translations");
+            const enPath = path.join(dir, "en.json");
+            if (!fs.existsSync(enPath)) continue;
+            const en = JSON.parse(fs.readFileSync(enPath, "utf8"));
+            for (const file of fs.readdirSync(dir)) {
+              if (!file.endsWith(".json") || file === "en.json") continue;
+              const prevPath = path.join(backupRoot, app, file);
+              if (!fs.existsSync(prevPath)) continue;
+              const prev = JSON.parse(fs.readFileSync(prevPath, "utf8"));
+              const curPath = path.join(dir, file);
+              const cur = JSON.parse(fs.readFileSync(curPath, "utf8"));
+              let changed = false;
+              for (const [key, val] of Object.entries(cur)) {
+                if (
+                  Object.prototype.hasOwnProperty.call(prev, key) &&
+                  JSON.stringify(val) === JSON.stringify(en[key]) &&
+                  JSON.stringify(prev[key]) !== JSON.stringify(en[key])
+                ) {
+                  cur[key] = prev[key];
+                  changed = true;
+                }
+              }
+              if (changed) {
+                fs.writeFileSync(curPath, `${JSON.stringify(cur, null, 2)}\n`);
+              }
+            }
+          }
+          NODE
+
+          git add apps/desktop/src/i18n/translations apps/mobile/src/i18n/translations apps/web/src/i18n/translations
+          vp run i18n:check
+
       - name: Typecheck
         id: typecheck
-        if: steps.merge.outputs.result == 'merged'
+        if: steps.merge.outputs.result == 'merged' && steps.i18n.outcome == 'success'
         run: vp run typecheck
 
-      - name: Push main
-        if: steps.merge.outputs.result == 'merged' && steps.typecheck.outcome == 'success'
+      - name: Commit and push main
+        id: push
+        if: steps.merge.outputs.result == 'merged' && steps.i18n.outcome == 'success' && steps.typecheck.outcome == 'success'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
+          set -euo pipefail
+          git commit --no-edit -m "Merge upstream $UPSTREAM_REPO $TAG into main"
           git push origin HEAD:main
-          echo "Merged upstream into main as $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+          sha="$(git rev-parse --short HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Merged upstream $TAG into main as $sha." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Report type errors
-        if: failure() && steps.typecheck.outcome == 'failure'
+      - name: Close resolved sync issue
+        if: steps.merge.outputs.result == 'current' || steps.push.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.push.outputs.sha }}
         run: |
+          issue_number="$(gh issue list --state open --label "$ISSUE_LABEL" --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$issue_number" ]; then
+            if [ -n "$SHA" ]; then
+              msg="Synced upstream $UPSTREAM_REPO $TAG into \`main\` ($SHA). Closing."
+            else
+              msg="\`main\` is now up to date with upstream $UPSTREAM_REPO $TAG. Closing."
+            fi
+            gh issue close "$issue_number" --comment "$msg"
+          fi
+
+      - name: Open or update sync failure issue
+        if: >-
+          (success() || failure()) &&
+          (steps.merge.outputs.result == 'conflict' ||
+          (steps.merge.outputs.result == 'merged' && (steps.i18n.outcome == 'failure' || steps.typecheck.outcome == 'failure')))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          MERGE_RESULT: ${{ steps.merge.outputs.result }}
+          I18N_OUTCOME: ${{ steps.i18n.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create "$ISSUE_LABEL" --description "Automated upstream release sync status" --color "D93F0B" 2>/dev/null || true
+
+          if [ "$MERGE_RESULT" = "conflict" ]; then
+            reason="Merge conflicts"
+          elif [ "$I18N_OUTCOME" = "failure" ]; then
+            reason="i18n catalog check failed"
+          else
+            reason="Typecheck failed"
+          fi
+
+          body_file="$RUNNER_TEMP/issue-body.md"
           {
-            echo "## Upstream merged cleanly but fails typecheck"
+            echo "Automated sync to upstream [$UPSTREAM_REPO $TAG]($RELEASE_URL) was blocked (**$reason**), so nothing was pushed and no new fork release was built."
             echo
-            echo "Nothing was pushed. Merge \`upstream/$UPSTREAM_BRANCH\` locally, fix the type errors in the log above, and push main."
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Workflow run:** $RUN_URL"
+            if [ "$MERGE_RESULT" = "conflict" ] && [ -f "$RUNNER_TEMP/conflicts.txt" ]; then
+              echo
+              echo "### Conflicting files"
+              echo
+              sed 's/^/- `/; s/$/`/' "$RUNNER_TEMP/conflicts.txt"
+            fi
+            echo
+            echo "### Resolve locally"
+            echo
+            echo '```sh'
+            echo "git fetch upstream tag $TAG"
+            echo "git switch main && git pull"
+            echo "git merge --no-ff $TAG"
+            echo "# resolve conflicts, then:"
+            echo "printf '%s\n' '$VERSION' > .github/upstream-version"
+            echo "vp install && vp run i18n:check && vp run typecheck"
+            echo "git commit --no-edit && git push"
+            echo '```'
+          } > "$body_file"
+
+          title="[Upstream sync] Blocked on $TAG ($reason)"
+          existing="$(gh issue list --state open --label "$ISSUE_LABEL" --limit 1 --json number,title --jq '.[0] // empty')"
+          if [ -n "$existing" ]; then
+            issue_number="$(printf '%s' "$existing" | jq -r '.number')"
+            prev_title="$(printf '%s' "$existing" | jq -r '.title')"
+            gh issue edit "$issue_number" --title "$title" --body-file "$body_file"
+            if [ "$prev_title" != "$title" ]; then
+              gh issue comment "$issue_number" --body "Sync status changed: **$title** ([run]($RUN_URL))."
+            fi
+          else
+            gh issue create --title "$title" --label "$ISSUE_LABEL" --body-file "$body_file"
+          fi
 
       - name: Disable upstream workflows
         if: always() && steps.merge.outcome == 'success'
