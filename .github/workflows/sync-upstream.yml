@@ -234,6 +234,10 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           SHA: ${{ steps.push.outputs.sha }}
         run: |
+          if [ "$(gh api "repos/$GH_REPO" --jq '.has_issues')" != "true" ]; then
+            echo "::warning::Issues are disabled on $GH_REPO; enable Issues in repo settings for sync alerts."
+            exit 0
+          fi
           issue_number="$(gh issue list --state open --label "$ISSUE_LABEL" --limit 1 --json number --jq '.[0].number // empty')"
           if [ -n "$issue_number" ]; then
             if [ -n "$SHA" ]; then
@@ -261,6 +265,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if [ "$(gh api "repos/$GH_REPO" --jq '.has_issues')" != "true" ]; then
+            echo "::warning::Issues are disabled on $GH_REPO; enable Issues in repo settings to receive sync failure issues."
+            exit 0
+          fi
           gh label create "$ISSUE_LABEL" --description "Automated upstream release sync status" --color "D93F0B" 2>/dev/null || true
 
           if [ "$MERGE_RESULT" = "conflict" ]; then
