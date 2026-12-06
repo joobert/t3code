@@ -61,21 +61,21 @@ export function McpServerOffAction({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: gt("Couldn't turn off {server}", { server }),
+        title: gt`Couldn't turn off ${{ server }}`,
         description: formatEnvironmentQueryError(result.cause),
       });
       return;
     }
     toastManager.add({
       type: "success",
-      title: gt("{server} is off for new threads", { server }),
-      description: gt("Turn it back on in this provider's settings."),
+      title: gt`${{ server }} is off for new threads`,
+      description: gt`Turn it back on in this provider's settings.`,
     });
   };
 
   return (
     <InlineButton
-      aria-label={gt("Turn off {server} in T3 Code", { server })}
+      aria-label={gt`Turn off ${{ server }} in T3 Code`}
       disabled={pending}
       onClick={(event) => {
         event.stopPropagation();

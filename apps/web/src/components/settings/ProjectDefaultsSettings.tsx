@@ -141,7 +141,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     if (reason) {
       toastManager.add({
         type: "error",
-        title: gt("Default model not saved"),
+        title: gt`Default model not saved`,
         description: reason,
       });
       return;
@@ -155,27 +155,25 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["defaultModelSelection"]}
       mixed={mixedModel}
       id="default-model"
-      title={gt("Model")}
+      title={gt`Model`}
       description={
         isProjectScope
-          ? gt("Model for new threads in this project.")
+          ? gt`Model for new threads in this project.`
           : !unavailable && modelSource !== "project" && automaticModel
-            ? gt("Default model for new threads, selected automatically. Projects can override it.")
-            : gt("Default model for new threads. Projects can override it.")
+            ? gt`Default model for new threads, selected automatically. Projects can override it.`
+            : gt`Default model for new threads. Projects can override it.`
       }
       status={
         mixedModel
           ? automaticModel
-            ? gt(
-                "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",
-              )
-            : gt("Defaults differ. Select one environment or choose a shared model to edit effort.")
+            ? gt`Automatic defaults differ. Select one environment or choose a shared model to edit effort.`
+            : gt`Defaults differ. Select one environment or choose a shared model to edit effort.`
           : (presentation.providerNote ?? effortDisabledReason)
       }
       resetAction={
         settings.defaultModelSelection !== null ? (
           <SettingResetButton
-            ariaLabel={gt("Reset default model to default")}
+            ariaLabel={gt`Reset default model to default`}
             onClick={() => setModel(null)}
           />
         ) : null
@@ -194,8 +192,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               {...(mixedModel
                 ? {
                     triggerLabel: automaticModel
-                      ? gt("Automatic (mixed)")
-                      : gt("Mixed", { $context: "values differ across targets" }),
+                      ? gt`Automatic (mixed)`
+                      : gt({ context: "values differ across targets" })`Mixed`,
                   }
                 : {})}
               getModelDisabledReason={modelDisabledReason}
@@ -227,8 +225,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         ) : (
           <span className="text-sm text-muted-foreground">
             {mixedModel
-              ? gt("Mixed", { $context: "values differ across targets" })
-              : gt("No providers available")}
+              ? gt({ context: "values differ across targets" })`Mixed`
+              : gt`No providers available`}
           </span>
         )
       }
@@ -240,16 +238,16 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["defaultThreadEnvMode"]}
       mixed={mixedWorkspace}
       id={searchableSetting("new-threads").id}
-      title={gt("Workspace")}
+      title={gt`Workspace`}
       description={
         isProjectScope
-          ? gt("Where new threads in this project start.")
-          : gt("Where new threads start. Projects and their t3.json can override it.")
+          ? gt`Where new threads in this project start.`
+          : gt`Where new threads start. Projects and their t3.json can override it.`
       }
       resetAction={
         !isProjectScope && settings.defaultThreadEnvMode !== null ? (
           <SettingResetButton
-            ariaLabel={gt("Reset default workspace to default")}
+            ariaLabel={gt`Reset default workspace to default`}
             onClick={() => updateSettings({ defaultThreadEnvMode: null })}
           />
         ) : null
@@ -262,14 +260,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               updateSettings({ defaultThreadEnvMode: value });
           }}
         >
-          <SelectTrigger size="sm" aria-label={gt("Default workspace")}>
+          <SelectTrigger size="sm" aria-label={gt`Default workspace`}>
             <SelectValue>
               {(value: string | null) =>
                 value === "local" || value === "worktree"
                   ? resolveEnvModeLabel(value, m)
                   : unavailable
-                    ? gt("Unavailable", { $context: "setting value cannot be read" })
-                    : gt("Mixed", { $context: "values differ across targets" })
+                    ? gt({ context: "setting value cannot be read" })`Unavailable`
+                    : gt({ context: "values differ across targets" })`Mixed`
               }
             </SelectValue>
           </SelectTrigger>
@@ -288,14 +286,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["fallbackModelSelections", "fallbackModelSelection"]}
       mixed={mixedFallback}
       {...searchableSetting("fallback-model")}
-      description={gt(
-        "Tried in order for new threads when the default model's provider is out of usage (up to {max}).",
-        { max: MAX_FALLBACK_MODEL_SELECTIONS },
-      )}
+      description={gt`Tried in order for new threads when the default model's provider is out of usage (up to ${{ max: MAX_FALLBACK_MODEL_SELECTIONS }}).`}
       resetAction={
         mixedFallback || fallbackSelections.length > 0 ? (
           <SettingResetButton
-            ariaLabel={gt("Reset fallback models to default")}
+            ariaLabel={gt`Reset fallback models to default`}
             onClick={() => saveFallbackSelections([])}
           />
         ) : null
@@ -312,11 +307,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 instanceEntries={entries}
                 modelOptionsByInstance={fallbackAddOptions}
                 triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                triggerAriaLabel={gt("Fallback model")}
+                triggerAriaLabel={gt`Fallback model`}
                 triggerLabel={
                   mixedFallback
-                    ? gt("Mixed", { $context: "values differ across targets" })
-                    : gt("None", { $context: "no fallback model" })
+                    ? gt({ context: "values differ across targets" })`Mixed`
+                    : gt({ context: "no fallback model" })`None`
                 }
                 getModelDisabledReason={modelDisabledReason}
                 onInstanceModelChange={(instanceId, model) => {
@@ -324,7 +319,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   if (reason) {
                     toastManager.add({
                       type: "error",
-                      title: gt("Fallback model not saved"),
+                      title: gt`Fallback model not saved`,
                       description: reason,
                     });
                     return;
@@ -366,14 +361,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                         instanceEntries={entries}
                         modelOptionsByInstance={fallbackItemOptions}
                         triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                        triggerAriaLabel={gt("Fallback model {index}", { index: index + 1 })}
+                        triggerAriaLabel={gt`Fallback model ${{ index: index + 1 }}`}
                         getModelDisabledReason={modelDisabledReason}
                         onInstanceModelChange={(instanceId, model) => {
                           const reason = modelDisabledReason(instanceId, model);
                           if (reason) {
                             toastManager.add({
                               type: "error",
-                              title: gt("Fallback model not saved"),
+                              title: gt`Fallback model not saved`,
                               description: reason,
                             });
                             return;
@@ -411,7 +406,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                       <Button
                         variant="ghost-muted"
                         size="icon-xs"
-                        aria-label={gt("Remove fallback model {index}", { index: index + 1 })}
+                        aria-label={gt`Remove fallback model ${{ index: index + 1 }}`}
                         onClick={() =>
                           saveFallbackSelections(
                             fallbackSelections.filter((_, entryIndex) => entryIndex !== index),
@@ -433,15 +428,15 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   instanceEntries={entries}
                   modelOptionsByInstance={fallbackAddOptions}
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  triggerAriaLabel={gt("Add fallback model")}
-                  triggerLabel={gt("Add fallback")}
+                  triggerAriaLabel={gt`Add fallback model`}
+                  triggerLabel={gt`Add fallback`}
                   getModelDisabledReason={modelDisabledReason}
                   onInstanceModelChange={(instanceId, model) => {
                     const reason = modelDisabledReason(instanceId, model);
                     if (reason) {
                       toastManager.add({
                         type: "error",
-                        title: gt("Fallback model not saved"),
+                        title: gt`Fallback model not saved`,
                         description: reason,
                       });
                       return;
@@ -467,7 +462,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   return (
     <SettingsSection
       id={category === "source-control" ? "source-control-defaults" : "project-defaults"}
-      title={category === "source-control" ? gt("Repositories") : gt("New threads")}
+      title={category === "source-control" ? gt`Repositories` : gt`New threads`}
     >
       {category === "project" ? (
         <>
@@ -486,13 +481,13 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             {...searchableSetting("default-permissions")}
             description={
               isProjectScope
-                ? gt("Permissions for new threads in this project.")
-                : gt("Default permissions for new threads. Projects can override them.")
+                ? gt`Permissions for new threads in this project.`
+                : gt`Default permissions for new threads. Projects can override them.`
             }
             resetAction={
               settings.defaultRuntimeMode !== DEFAULT_SERVER_SETTINGS.defaultRuntimeMode ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset default permissions to default")}
+                  ariaLabel={gt`Reset default permissions to default`}
                   onClick={() =>
                     updateSettings({
                       defaultRuntimeMode: DEFAULT_SERVER_SETTINGS.defaultRuntimeMode,
@@ -508,13 +503,13 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   if (value) updateSettings({ defaultRuntimeMode: value });
                 }}
               >
-                <SelectTrigger size="sm" aria-label={gt("Default permissions")}>
+                <SelectTrigger size="sm" aria-label={gt`Default permissions`}>
                   {!mixedPermissions && (
                     <PermissionIcon className="size-3.5 shrink-0 text-muted-foreground" />
                   )}
                   <SelectValue>
                     {mixedPermissions
-                      ? gt("Mixed", { $context: "values differ across targets" })
+                      ? gt({ context: "values differ across targets" })`Mixed`
                       : m(runtimeModeConfig[settings.defaultRuntimeMode].label)}
                   </SelectValue>
                 </SelectTrigger>
@@ -560,28 +555,24 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             settingKeys={["defaultAutoPull"]}
             mixed={mixedAutoPull}
             id="automatic-pull"
-            title={gt("Automatically pull")}
+            title={gt`Automatically pull`}
             description={
               isProjectScope
-                ? gt(
-                    "Keeps this project's default branch current when the checkout has no local changes or commits.",
-                  )
-                : gt(
-                    "Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.",
-                  )
+                ? gt`Keeps this project's default branch current when the checkout has no local changes or commits.`
+                : gt`Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.`
             }
             resetAction={
               settings.defaultAutoPull ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset default automatic pull to default")}
-                  tooltip={gt("Reset automatic pull to off")}
+                  ariaLabel={gt`Reset default automatic pull to default`}
+                  tooltip={gt`Reset automatic pull to off`}
                   onClick={() => updateSettings({ defaultAutoPull: false })}
                 />
               ) : null
             }
             control={
               <Switch
-                aria-label={gt("Default automatic pull")}
+                aria-label={gt`Default automatic pull`}
                 mixed={mixedAutoPull}
                 checked={mixedAutoPull ? false : settings.defaultAutoPull}
                 onCheckedChange={(enabled) => updateSettings({ defaultAutoPull: enabled })}
@@ -593,21 +584,19 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             settingKeys={["removeAgentCreditsOnMerge"]}
             mixed={mixedAgentCredits}
             {...searchableSetting("remove-agent-credits-on-merge")}
-            description={gt(
-              "Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.",
-            )}
+            description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
             resetAction={
               settings.removeAgentCreditsOnMerge ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset agent credit removal to default")}
-                  tooltip={gt("Keep agent credits")}
+                  ariaLabel={gt`Reset agent credit removal to default`}
+                  tooltip={gt`Keep agent credits`}
                   onClick={() => updateSettings({ removeAgentCreditsOnMerge: false })}
                 />
               ) : null
             }
             control={
               <Switch
-                aria-label={gt("Remove agent credits when merging")}
+                aria-label={gt`Remove agent credits when merging`}
                 mixed={mixedAgentCredits}
                 checked={mixedAgentCredits ? false : settings.removeAgentCreditsOnMerge}
                 onCheckedChange={(enabled) =>
@@ -623,16 +612,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             {...searchableSetting("pull-request-merge-method")}
             description={
               isProjectScope
-                ? gt("Pull requests in this project start with this method.")
-                : gt(
-                    "Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.",
-                  )
+                ? gt`Pull requests in this project start with this method.`
+                : gt`Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.`
             }
             resetAction={
               settings.pullRequestMergeMethod !== null ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset default merge method to default")}
-                  tooltip={gt("Reset to last selected")}
+                  ariaLabel={gt`Reset default merge method to default`}
+                  tooltip={gt`Reset to last selected`}
                   onClick={() => updateSettings({ pullRequestMergeMethod: null })}
                 />
               ) : null
@@ -646,14 +633,14 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                     updateSettings({ pullRequestMergeMethod: value });
                 }}
               >
-                <SelectTrigger size="sm" aria-label={gt("Default pull request merge method")}>
+                <SelectTrigger size="sm" aria-label={gt`Default pull request merge method`}>
                   <SelectValue>
                     {(value: string | null) =>
                       value === "merge" || value === "squash" || value === "rebase"
                         ? m(PULL_REQUEST_MERGE_METHOD_LABELS[value])
                         : value === "last"
-                          ? gt("Last selected")
-                          : gt("Mixed", { $context: "values differ across targets" })
+                          ? gt`Last selected`
+                          : gt({ context: "values differ across targets" })`Mixed`
                     }
                   </SelectValue>
                 </SelectTrigger>
@@ -700,15 +687,13 @@ export function WorktreeSubmodulesRow() {
       {...searchableSetting("worktree-submodules")}
       description={
         isProjectScope
-          ? gt("How new worktrees in this project populate git submodules.")
-          : gt(
-              "How new worktrees populate git submodules. Projects and their t3.json can override it.",
-            )
+          ? gt`How new worktrees in this project populate git submodules.`
+          : gt`How new worktrees populate git submodules. Projects and their t3.json can override it.`
       }
       resetAction={
         !isProjectScope && settings.worktreeSubmodules !== null ? (
           <SettingResetButton
-            ariaLabel={gt("Reset worktree submodules to default")}
+            ariaLabel={gt`Reset worktree submodules to default`}
             onClick={() => updateSettings({ worktreeSubmodules: null })}
           />
         ) : null
@@ -720,14 +705,14 @@ export function WorktreeSubmodulesRow() {
             if (isWorktreeSubmodules(value)) updateSettings({ worktreeSubmodules: value });
           }}
         >
-          <SelectTrigger size="sm" aria-label={gt("Worktree submodules")}>
+          <SelectTrigger size="sm" aria-label={gt`Worktree submodules`}>
             <SelectValue>
               {(value: string | null) =>
                 isWorktreeSubmodules(value)
                   ? m(WORKTREE_SUBMODULES_LABELS[value])
                   : unavailable
-                    ? gt("Unavailable", { $context: "setting value cannot be read" })
-                    : gt("Mixed", { $context: "values differ across targets" })
+                    ? gt({ context: "setting value cannot be read" })`Unavailable`
+                    : gt({ context: "values differ across targets" })`Mixed`
               }
             </SelectValue>
           </SelectTrigger>
