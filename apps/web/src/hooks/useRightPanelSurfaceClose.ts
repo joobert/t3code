@@ -11,6 +11,7 @@ import { useClosedViewStore } from "../closedViewStore";
 import { closePreviewSession } from "../components/preview/closePreviewSession";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
 import { m } from "../i18n/messages";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import {
   confirmTerminalClose,
   resolveRunningTerminalIdsForClose,
@@ -42,6 +43,7 @@ export function useRightPanelSurfaceClose(input: {
   readonly terminalLabelsById: ReadonlyMap<string, string>;
 }) {
   const { threadRef, terminalLabelsById } = input;
+  const view = useOwnerWindow();
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
   const canOperatePreview = useEnvironmentScope(
@@ -167,7 +169,7 @@ export function useRightPanelSurfaceClose(input: {
           finishClose(toClose);
           return;
         }
-        void confirmTerminalClose([first, ...rest]).then((confirmed) => {
+        void confirmTerminalClose([first, ...rest], view).then((confirmed) => {
           if (confirmed) finishClose(toClose);
         });
       });
@@ -202,7 +204,7 @@ export function useRightPanelSurfaceClose(input: {
         finishClose([surface]);
         return;
       }
-      void confirmTerminalClose([first, ...rest]).then((confirmed) => {
+      void confirmTerminalClose([first, ...rest], view).then((confirmed) => {
         if (confirmed) finishClose([surface]);
       });
     });

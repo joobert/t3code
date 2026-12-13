@@ -2,7 +2,7 @@
 # into this fork's main.
 #
 # A clean merge (including automatic resolution of mechanical conflicts like
-# i18n catalogs and test shard weights) that passes i18n:check and typecheck is
+# i18n catalogs and test shard weights) that passes i18n:check and code checks is
 # pushed straight to main, which triggers release-fork.yml. If real conflicts or
 # check failures block the sync, nothing is pushed and this workflow opens (or
 # updates) a GitHub issue labeled `upstream-sync` so the fork never falls behind
@@ -208,10 +208,10 @@ jobs:
           git add apps/desktop/src/i18n/translations apps/mobile/src/i18n/translations apps/web/src/i18n/translations
           vp run i18n:check
 
-      - name: Typecheck
+      - name: Check
         id: typecheck
         if: steps.merge.outputs.result == 'merged' && steps.i18n.outcome == 'success'
-        run: vp run typecheck
+        run: vp run check
 
       - name: Commit and push main
         id: push
@@ -276,7 +276,7 @@ jobs:
           elif [ "$I18N_OUTCOME" = "failure" ]; then
             reason="i18n catalog check failed"
           else
-            reason="Typecheck failed"
+            reason="Code checks failed"
           fi
 
           body_file="$RUNNER_TEMP/issue-body.md"
@@ -299,7 +299,7 @@ jobs:
             echo "git merge --no-ff $TAG"
             echo "# resolve conflicts, then:"
             echo "printf '%s\n' '$VERSION' > .github/upstream-version"
-            echo "vp install && vp run i18n:check && vp run typecheck"
+            echo "vp install && vp run i18n:check && vp run check"
             echo "git commit --no-edit && git push"
             echo '```'
           } > "$body_file"

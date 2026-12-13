@@ -2,7 +2,7 @@
 #
 # Builds bake this repo in as their update feed, so an installed fork build
 # updates itself from these releases instead of pingdotgg/t3code. A build is
-# published only after typecheck, the shared and desktop tests, upstream's
+# published only after code checks, the shared and desktop tests, upstream's
 # Windows package verification, and a launch check of the packaged app all
 # pass. Versions are `<app version>-fork.<run number>`,
 # which electron-updater orders by run number on the stable track.
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck and test
+    name: Check and test
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -34,8 +34,8 @@ jobs:
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
 
-      - name: Typecheck
-        run: vp run typecheck
+      - name: Check
+        run: vp run check
 
       # The desktop tests compile the Linux browser-secret helper against libsecret.
       - name: Install libsecret
