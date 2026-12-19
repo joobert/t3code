@@ -4,7 +4,7 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { formatEnvironmentQueryError } from "../../state/query";
@@ -26,6 +26,7 @@ export function McpServerOffAction({
   readonly server: string;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const allowed = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const off = useAtomValue(
     serverEnvironment.settingsValueAtom(environmentId),
@@ -62,7 +63,7 @@ export function McpServerOffAction({
       toastManager.add({
         type: "error",
         title: gt`Couldn't turn off ${{ server }}`,
-        description: formatEnvironmentQueryError(result.cause),
+        description: formatEnvironmentQueryError(result.cause, resolve),
       });
       return;
     }

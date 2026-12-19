@@ -1,9 +1,9 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { msg, plural, part } from "gt-react";
+import { getMessages, msg, plural, part } from "gt-react";
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
+
 import { requestConfirmDialog } from "~/confirmDialog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { terminalEnvironment } from "~/state/terminal";
@@ -59,6 +59,7 @@ export async function confirmTerminalClose(
   labels: readonly [string, ...string[]],
   view: Window,
 ): Promise<boolean> {
+  const m = await getMessages();
   pendingConfirmations.set(view, (pendingConfirmations.get(view) ?? 0) + 1);
   try {
     let shouldConfirm = true;
