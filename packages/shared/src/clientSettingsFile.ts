@@ -1,4 +1,4 @@
-import { ClientSettingsSchema } from "@t3tools/contracts";
+import { ClientSettingsSchema } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -16,7 +16,15 @@ const decodeClientSettingsValue = Schema.decodeUnknownEffect(ClientSettingsSchem
 export const decodeClientSettingsJson = Effect.fnUntraced(function* (raw: string) {
   const document = yield* decodeClientSettingsDocument(raw);
   // Select the shape before validation so invalid legacy settings cannot become defaults.
-  return yield* decodeClientSettingsValue(
-    Object.hasOwn(document, "settings") ? document.settings : document,
-  );
+  const settings = Object.hasOwn(document, "settings") ? document.settings : document;
+  if (
+    typeof settings === "object" &&
+    settings !== null &&
+    !("keepRunningInTray" in settings) &&
+    "minimizeToTrayOnClose" in settings &&
+    settings.minimizeToTrayOnClose === true
+  ) {
+    return yield* decodeClientSettingsValue({ ...settings, keepRunningInTray: true });
+  }
+  return yield* decodeClientSettingsValue(settings);
 });

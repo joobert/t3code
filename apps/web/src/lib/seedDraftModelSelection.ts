@@ -1,4 +1,5 @@
-import { resolveFallbackModelSelections, type ScopedProjectRef } from "@t3tools/contracts";
+import { resolveFallbackModelSelections } from "@t3tools/contracts/settings";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 

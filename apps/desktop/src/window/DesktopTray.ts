@@ -3,13 +3,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as Electron from "electron";
+import * as Semaphore from "effect/Semaphore";
 import { msg } from "gt-i18n";
+
+import * as Electron from "electron";
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
@@ -17,124 +21,149 @@ import * as DesktopWindow from "./DesktopWindow.ts";
 export class DesktopTray extends Context.Service<
   DesktopTray,
   {
-    readonly configure: Effect.Effect<void>;
-    readonly sync: (enabled: boolean) => Effect.Effect<void>;
-    readonly destroy: Effect.Effect<void>;
+    readonly initialize: Effect.Effect<void>;
+    readonly configure: (enabled: boolean) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/window/DesktopTray") {}
 
-function resolveTrayIcon(
-  platform: NodeJS.Platform,
-  iconPaths: DesktopAssets.DesktopIconPaths,
-): Electron.NativeImage {
-  const preferredPath =
-    platform === "win32"
-      ? Option.orElse(iconPaths.ico, () => iconPaths.png)
-      : Option.orElse(iconPaths.png, () => iconPaths.ico);
-  if (Option.isNone(preferredPath)) {
-    return Electron.nativeImage.createEmpty();
-  }
-  const image = Electron.nativeImage.createFromPath(preferredPath.value);
-  if (image.isEmpty()) return image;
-  if (platform === "darwin" || !preferredPath.value.endsWith(".ico")) {
-    return image.resize({ width: 16, height: 16 });
-  }
-  return image;
-}
+const { logWarning } = makeComponentLogger("desktop-tray");
 
 /** @public */
 export const make = Effect.gen(function* () {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const assets = yield* DesktopAssets.DesktopAssets;
-  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
-  const desktopState = yield* DesktopState.DesktopState;
+  const state = yield* DesktopState.DesktopState;
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   const electronApp = yield* ElectronApp.ElectronApp;
-  const environment = yield* DesktopEnvironment.DesktopEnvironment;
-
-  const trayRef = yield* Ref.make<Electron.Tray | null>(null);
+  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
   const context = yield* Effect.context<never>();
   const runPromise = Effect.runPromiseWith(context);
-  let localeListenerRegistered = false;
+  const configureMutex = yield* Semaphore.make(1);
+  let tray: Electron.Tray | null = null;
 
-  const runActivate = () => {
-    void runPromise(desktopWindow.activate.pipe(Effect.ignore));
+  const activate = () => {
+    void runPromise(
+      desktopWindow.activate.pipe(
+        Effect.catchCause((cause) => logWarning("failed to focus the desktop window", { cause })),
+      ),
+    );
   };
 
-  const runQuit = () => {
-    void runPromise(electronApp.quit);
+  const applyContextMenu = (target: Electron.Tray) => {
+    target.setContextMenu(
+      Electron.Menu.buildFromTemplate([
+        { label: m(msg`Open ${{ appName: environment.displayName }}`), click: activate },
+        { type: "separator" },
+        {
+          label: m(msg`Quit ${{ appName: environment.displayName }}`),
+          click: () => {
+            void runPromise(electronApp.quit);
+          },
+        },
+      ]),
+    );
   };
 
-  const buildContextMenu = () =>
-    Electron.Menu.buildFromTemplate([
-      {
-        label: m(msg("Show App")),
-        click: runActivate,
-      },
-      { type: "separator" },
-      {
-        label: m(msg("Exit")),
-        click: runQuit,
-      },
-    ]);
-
-  const refreshContextMenu = Effect.gen(function* () {
-    const tray = yield* Ref.get(trayRef);
-    if (tray === null || tray.isDestroyed()) return;
-    yield* Effect.sync(() => {
-      tray.setContextMenu(buildContextMenu());
-    });
+  const unsubscribeLocaleChange = onLocaleChange(() => {
+    if (tray === null) return;
+    try {
+      applyContextMenu(tray);
+    } catch (error) {
+      void runPromise(logWarning("failed to refresh the tray menu for locale change", { error }));
+    }
   });
 
-  const destroyTray = Effect.gen(function* () {
-    const tray = yield* Ref.getAndSet(trayRef, null);
-    if (tray !== null && !tray.isDestroyed()) {
-      yield* Effect.sync(() => {
-        tray.destroy();
-      });
-    }
-  }).pipe(Effect.withSpan("desktop.tray.destroy"));
+  const destroyTray = Effect.sync(() => {
+    const previous = tray;
+    tray = null;
+    previous?.destroy();
+  });
 
-  const sync = Effect.fn("desktop.tray.sync")(function* (enabled: boolean) {
-    yield* Ref.set(desktopState.minimizeToTrayOnClose, enabled);
-    if (!enabled) {
-      yield* destroyTray;
-      return;
-    }
-    const existing = yield* Ref.get(trayRef);
-    if (existing !== null && !existing.isDestroyed()) {
-      yield* refreshContextMenu;
-      return;
-    }
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      unsubscribeLocaleChange();
+    }).pipe(Effect.andThen(Ref.set(state.closeToTray, false)), Effect.andThen(destroyTray)),
+  );
+
+  const applyEnabled = Effect.gen(function* () {
+    if (tray !== null || environment.platform === "darwin") return;
     const iconPaths = yield* assets.iconPaths;
-    const tray = yield* Effect.sync(() => {
-      const created = new Electron.Tray(resolveTrayIcon(environment.platform, iconPaths));
-      created.setToolTip(environment.displayName);
-      created.setContextMenu(buildContextMenu());
-      created.on("click", runActivate);
-      return created;
+    // Tray icons need a real image; a missing or undecodable asset leaves the
+    // feature off so window close keeps its normal quit behavior.
+    const created = yield* Effect.sync(() => {
+      if (environment.platform === "win32") {
+        const icoPath = Option.getOrNull(iconPaths.ico);
+        return icoPath === null ? null : new Electron.Tray(icoPath);
+      }
+      const pngPath = Option.getOrNull(iconPaths.png);
+      if (pngPath === null) return null;
+      const image = Electron.nativeImage.createFromPath(pngPath).resize({ width: 32, height: 32 });
+      return image.isEmpty() ? null : new Electron.Tray(image);
     });
-    yield* Ref.set(trayRef, tray);
-  });
-
-  const configure = Effect.gen(function* () {
-    const persisted = yield* clientSettings.get.pipe(Effect.orElseSucceed(() => Option.none()));
-    const enabled = Option.match(persisted, {
-      onNone: () => false,
-      onSome: (settings) => settings.minimizeToTrayOnClose,
-    });
-    yield* sync(enabled);
-    if (!localeListenerRegistered) {
-      localeListenerRegistered = true;
-      onLocaleChange(() => {
-        void runPromise(refreshContextMenu);
-      });
+    if (created === null) {
+      yield* logWarning("no tray icon image is available; close to tray stays off");
+      return;
     }
-  }).pipe(Effect.withSpan("desktop.tray.configure"));
+    tray = created;
+    tray.setToolTip(environment.displayName);
+    applyContextMenu(tray);
+    tray.on("click", activate);
+    yield* Ref.set(state.closeToTray, true);
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Ref.set(state.closeToTray, false).pipe(
+        Effect.andThen(
+          destroyTray.pipe(
+            Effect.catchCause((cleanupCause) =>
+              logWarning("failed to destroy the unfinished tray", { cause: cleanupCause }),
+            ),
+          ),
+        ),
+        Effect.andThen(logWarning("failed to configure the system tray", { cause })),
+      ),
+    ),
+  );
+
+  const applyDisabled = Effect.gen(function* () {
+    if (tray === null) return;
+    yield* Ref.set(state.closeToTray, false);
+    yield* destroyTray;
+    const mainWindow = yield* electronWindow.currentMainOrFirst;
+    if (
+      Option.isSome(mainWindow) &&
+      !mainWindow.value.isDestroyed() &&
+      !mainWindow.value.isVisible()
+    ) {
+      yield* desktopWindow.activate.pipe(
+        Effect.catchCause((cause) =>
+          logWarning("failed to reveal the hidden desktop window", { cause }),
+        ),
+      );
+    }
+  });
 
   return DesktopTray.of({
-    configure,
-    sync,
-    destroy: destroyTray,
+    initialize: clientSettings.get.pipe(
+      Effect.flatMap((stored) =>
+        Option.isSome(stored) && stored.value.keepRunningInTray ? applyEnabled : Effect.void,
+      ),
+      // Covers the read too, so a toggle made meanwhile is applied after it, not overwritten.
+      configureMutex.withPermits(1),
+      Effect.catch((error) =>
+        logWarning("could not read client settings for the tray toggle", {
+          message: error.message,
+        }),
+      ),
+      Effect.withSpan("desktop.tray.initialize"),
+    ),
+    configure: Effect.fn("desktop.tray.configure")(function* (enabled) {
+      yield* configureMutex
+        .withPermits(1)(enabled ? applyEnabled : applyDisabled)
+        .pipe(
+          Effect.catchCause((cause) => logWarning("failed to update the system tray", { cause })),
+        );
+    }),
   });
 });
 
