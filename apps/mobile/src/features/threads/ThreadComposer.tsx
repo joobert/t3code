@@ -92,6 +92,9 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAddSecretSheet } from "./ComposerAddSecretSheet";
+import { ComposerSavedPromptsSheet } from "./ComposerSavedPromptsSheet";
+import { useMobileSavedPrompts } from "./useSavedPrompts";
+import { appendPromptToComposer } from "@t3tools/client-runtime/saved-prompts";
 import { useSecurePastedKeys } from "./useSecurePastedKeys";
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import {
@@ -502,6 +505,18 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     const prefix = leadingBoundary(target.text, target.start);
     insertComposerDraftText(composerDraftKey, `${prefix}${reference} `, target);
   };
+  const [savedPromptsOpen, setSavedPromptsOpen] = useState(false);
+  const {
+    visiblePrompts: visibleSavedPrompts,
+    canSaveProjectPrompt,
+    canEditServerSettings: canEditServerSavedPrompts,
+    savePrompt: saveSavedPrompt,
+    deletePrompt: deleteSavedPrompt,
+    togglePin: togglePinSavedPrompt,
+  } = useMobileSavedPrompts({
+    environmentId: props.environmentId,
+    projectId: project?.id ?? null,
+  });
   const composerMenu = useComposerCommandMenu({
     projects,
     draftMessage: draftMessage,
@@ -532,6 +547,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onForkLatest: props.onForkLatest,
     offersSideChat: props.offersSideChat === true,
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
+    savedPrompts: visibleSavedPrompts,
   });
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
@@ -1129,6 +1145,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 }
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
+                onOpenSavedPrompts={() => setSavedPromptsOpen(true)}
                 {...(canAddSecret
                   ? {
                       onAddSecret: () =>
@@ -1136,6 +1153,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     }
                   : {})}
               />
+              {savedPromptsOpen ? (
+                <ComposerSavedPromptsSheet
+                  prompts={visibleSavedPrompts}
+                  draftText={draftMessage}
+                  canSaveProject={canSaveProjectPrompt}
+                  canEditServerPrompts={canEditServerSavedPrompts}
+                  onInsert={(content) =>
+                    props.onChangeDraftMessage(appendPromptToComposer(draftMessage, content))
+                  }
+                  onSave={saveSavedPrompt}
+                  onDelete={deleteSavedPrompt}
+                  onTogglePin={togglePinSavedPrompt}
+                  onClose={() => setSavedPromptsOpen(false)}
+                />
+              ) : null}
               {addingSecret ? (
                 <ComposerAddSecretSheet
                   environmentId={props.environmentId}

@@ -47,8 +47,15 @@ const SECRET_MENU_ITEM = {
   on: false,
   systemImage: "lock",
 } as const;
+const SAVED_PROMPTS_MENU_ITEM = {
+  id: "saved-prompts",
+  title: msg("Saved Prompts"),
+  group: "",
+  on: false,
+  systemImage: "bookmark",
+} as const;
 
-/** apps/mobile's ComposerAttachmentButton: Camera / Photo Library / Choose Files / Add Secret. */
+/** apps/mobile's ComposerAttachmentButton: Camera / Photo Library / Choose Files / Saved Prompts / Add Secret. */
 export function AttachButton(props: {
   readonly size: number;
   readonly enabled: boolean;
@@ -57,12 +64,15 @@ export function AttachButton(props: {
   readonly onPick: (source: "media" | "camera" | "files") => void;
   /** Present when the environment can keep a key out of chat. */
   readonly onAddSecret?: () => void;
+  /** Opens the saved prompts picker and editor sheet. */
+  readonly onOpenSavedPrompts?: () => void;
 }) {
   const theme = useTheme();
   const m = useMessages();
   const items = [
     ...MEDIA_MENU,
     ...(props.supportsFiles ? [FILES_MENU_ITEM] : []),
+    ...(props.onOpenSavedPrompts ? [SAVED_PROMPTS_MENU_ITEM] : []),
     ...(props.onAddSecret ? [SECRET_MENU_ITEM] : []),
   ];
   return (
@@ -87,6 +97,7 @@ export function AttachButton(props: {
           onSelect={(id) => {
             const item = items.find((candidate) => candidate.id === id);
             if (item?.id === "secret") props.onAddSecret?.();
+            else if (item?.id === "saved-prompts") props.onOpenSavedPrompts?.();
             else if (item !== undefined) props.onPick(item.id);
           }}
         />

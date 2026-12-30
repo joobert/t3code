@@ -8,6 +8,7 @@ import type {
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadEnvMode } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { SavedPrompts } from "@t3tools/contracts/savedPrompt";
 import {
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   resolveProjectProviderInstanceEnabled,
@@ -162,6 +163,14 @@ function resolveProjectOverrides(
       sources[key] = "project";
       continue;
     }
+    if (key === "projectSavedPrompts") {
+      effective[key] = mergeProjectSavedPrompts(
+        settings.projectSavedPrompts,
+        overrides.projectSavedPrompts,
+      );
+      sources[key] = "project";
+      continue;
+    }
     if (
       (key === "textGenerationModelSelection" ||
         key === "sourceControlWriterModelSelection" ||
@@ -245,6 +254,20 @@ export function mergeProjectDisabledSkills(
     else disabled.delete(name.toLowerCase());
   }
   return [...disabled.values()].sort();
+}
+
+/**
+ * Combines project-specific saved prompts with environment-shared prompts,
+ * deduplicated by id (project entry wins on collision).
+ */
+function mergeProjectSavedPrompts(
+  environment: SavedPrompts,
+  project: SavedPrompts | undefined,
+): SavedPrompts {
+  if (project === undefined || project.length === 0) return environment;
+  if (environment.length === 0) return project;
+  const seen = new Set(project.map((prompt) => prompt.id));
+  return [...project, ...environment.filter((prompt) => !seen.has(prompt.id))];
 }
 
 /** New name-only projects use their checkout until the first thread, even when the default is worktree. */

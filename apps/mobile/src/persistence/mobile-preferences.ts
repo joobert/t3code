@@ -4,6 +4,7 @@ import { IssueInvolvement, IssueListSort, IssueListState } from "@t3tools/contra
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import { ReadAloudSettings } from "@t3tools/contracts/readAloud";
+import { SavedPrompt } from "@t3tools/contracts/savedPrompt";
 import { type SidebarProjectGroupingMode, ToolCallVisibility } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -59,6 +60,7 @@ export type IssueSavedView = typeof IssueSavedView.Type;
 const isIssueSavedView = Schema.is(IssueSavedView);
 const isHostPressureDismissal = Schema.is(HostPressureDismissal);
 const isReviewPromptHistory = Schema.is(ReviewPromptHistory);
+const isSavedPrompt = Schema.is(SavedPrompt);
 
 const ThreadListFilters = Schema.Struct({
   environmentId: Schema.NullOr(EnvironmentId),
@@ -219,6 +221,7 @@ export interface Preferences {
   readonly workspaceSelections?: WorkspaceSelections;
   readonly pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
   readonly issueSavedViews?: ReadonlyArray<IssueSavedView>;
+  readonly savedPrompts?: ReadonlyArray<SavedPrompt>;
 }
 
 export class MobilePreferencesLoadError extends Schema.TaggedError<MobilePreferencesLoadError>()(
@@ -336,6 +339,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     workspaceSelections?: WorkspaceSelections;
     pullRequestSavedViews?: ReadonlyArray<PullRequestSavedView>;
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
+    savedPrompts?: ReadonlyArray<SavedPrompt>;
   } = {};
 
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
@@ -603,6 +607,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   }
   if (Array.isArray(parsed.issueSavedViews)) {
     preferences.issueSavedViews = parsed.issueSavedViews.filter(isIssueSavedView);
+  }
+  if (Array.isArray(parsed.savedPrompts)) {
+    preferences.savedPrompts = parsed.savedPrompts.filter(isSavedPrompt);
   }
   return preferences;
 }

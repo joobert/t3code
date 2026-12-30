@@ -37,6 +37,7 @@
     "./thread-row-layout": "./src/threadRowLayout.ts",
     "./thread-row-preview-threads": "./src/threadRowPreviewThreads.ts",
     "./saved-views": "./src/savedViews.ts",
+    "./saved-prompts": "./src/savedPrompts.ts",
     "./composerThreadItems": "./src/composerThreadItems.ts",
     "./keybinding-when": "./src/keybindingWhen.ts",
     "./composer-shortcut-context": "./src/composerShortcutContext.ts",

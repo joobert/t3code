@@ -2,6 +2,7 @@ import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
 } from "@t3tools/client-runtime/providerSkills";
+import type { ScopedSavedPrompt } from "@t3tools/client-runtime/saved-prompts";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
 import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -77,6 +78,13 @@ export type ComposerCommandItem =
     }
   | {
       readonly id: string;
+      readonly type: "saved-prompt";
+      readonly savedPrompt: ScopedSavedPrompt;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
       readonly type: "model";
       readonly option: ModelOption;
       readonly label: string;
@@ -128,6 +136,8 @@ function itemIcon(item: ComposerCommandItem, m: M): AppSymbolName | null {
       return "terminal";
     case "skill":
       return SKILL_SOURCE_SYMBOL_BY_KIND[resolveProviderSkillSourceKind(item.skill)];
+    case "saved-prompt":
+      return "doc.text";
     case "path":
     case "model":
       return null;

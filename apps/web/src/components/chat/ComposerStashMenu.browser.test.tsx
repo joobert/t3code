@@ -189,3 +189,69 @@ it("shows a listed model mention in a stashed prompt as its slug and leaves othe
     .element(stash().getByRole("button", { name: /Compare/ }))
     .toHaveTextContent("Compare gpt-6.1 with (anthropic/opus). on data model:a/b");
 });
+
+it("supports Stash and Saved tabs, Shift+Enter copy-insert, promote, and non-destructive saved prompt insert", async () => {
+  const insertedSaved: string[] = [];
+  const copiedStashes: string[] = [];
+  const promotedStashes: string[] = [];
+  const poppedStashes: string[] = [];
+  function Harness() {
+    const formRef = useRef<HTMLFormElement>(null);
+    return (
+      <form ref={formRef}>
+        <textarea aria-label="Message" />
+        <ComposerStashMenu
+          composerFormRef={formRef}
+          entries={[
+            {
+              id: "temp-1",
+              createdAt: "2026-10-01T00:00:00.000Z",
+              prompt: "Temporary draft",
+              attachments: [],
+              droppedImageNames: [],
+            },
+          ]}
+          savedPrompts={[
+            {
+              scope: "project",
+              prompt: {
+                id: "saved-1",
+                title: "Review checklist",
+                slug: "review",
+                content: "Check types, tests, and edge cases.",
+                pinned: true,
+                createdAt: "2026-10-01T00:00:00.000Z",
+                updatedAt: "2026-10-01T00:00:00.000Z",
+              },
+            },
+          ]}
+          stashShortcutLabel="Ctrl+S"
+          onRestore={(entry) => poppedStashes.push(entry.id)}
+          onInsertStashCopy={(entry) => copiedStashes.push(entry.id)}
+          onPromoteStashEntry={(entry) => promotedStashes.push(entry.id)}
+          onInsertSavedPrompt={(entry) => insertedSaved.push(entry.prompt.id)}
+          onDelete={() => {}}
+          onClose={() => {}}
+        />
+      </form>
+    );
+  }
+
+  await using _screen = await render(<Harness />);
+  await focus(editor().element());
+  await press("{Shift>}{Enter}{/Shift}");
+  expect(copiedStashes).toEqual(["temp-1"]);
+  expect(poppedStashes).toEqual([]);
+
+  await userEvent.click(page.getByRole("button", { name: "Save stashed prompt permanently" }));
+  expect(promotedStashes).toEqual(["temp-1"]);
+
+  await userEvent.click(page.getByRole("tab", { name: /Saved/ }));
+  const savedList = page.getByRole("list", { name: "Saved prompts" });
+  await expect.element(savedList.getByText("Review checklist")).toBeVisible();
+  await userEvent.click(
+    savedList.getByRole("button", { name: /Insert saved prompt: Review checklist/ }),
+  );
+  expect(insertedSaved).toEqual(["saved-1"]);
+  await expect.element(savedList.getByText("Review checklist")).toBeVisible();
+});

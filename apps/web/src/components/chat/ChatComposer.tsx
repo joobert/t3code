@@ -170,6 +170,8 @@ import {
 import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../../threadRoutes";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
+import { SavedPromptDialog, type SavedPromptDialogInitial } from "./SavedPromptDialog";
+import { useSavedPrompts } from "../../hooks/useSavedPrompts";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
@@ -1581,6 +1583,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerTerminalContexts.length === 0 &&
     composerPreviewAnnotations.length === 0 &&
     composerReviewComments.length === 0;
+  const [savedPromptDialog, setSavedPromptDialog] = useState<SavedPromptDialogInitial | null>(null);
+  const {
+    visiblePrompts: visibleSavedPrompts,
+    canSaveProjectPrompt,
+    canEditServerSettings: canEditServerSavedPrompts,
+    savePrompt: saveSavedPrompt,
+    deletePrompt: deleteSavedPrompt,
+    togglePin: togglePinSavedPrompt,
+  } = useSavedPrompts({
+    environmentId,
+    projectId: activeProjectId,
+  });
+  const isColonComposerTrigger =
+    composerTrigger !== null &&
+    (activePendingProgress?.customAnswer ?? prompt)[composerTrigger.rangeStart] === ":";
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const {
     items: composerMenuItems,
@@ -1604,14 +1621,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     compactSlashCommandAvailable,
     slashCommandAtPromptStart,
     selectedProvider,
-    selectedProviderSkills:
-      composerTrigger &&
-      (activePendingProgress?.customAnswer ?? prompt)[composerTrigger.rangeStart] === ":"
-        ? selectedProviderSkills.filter(providerSkillHasFile)
-        : selectedProviderSkills,
+    selectedProviderSkills: isColonComposerTrigger
+      ? selectedProviderSkills.filter(providerSkillHasFile)
+      : selectedProviderSkills,
     selectedProviderSlashCommands,
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
+    savedPrompts: visibleSavedPrompts,
+    isColonTrigger: isColonComposerTrigger,
     questionAttachmentTarget,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
@@ -2812,6 +2829,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       return;
     }
+    if (item.type === "saved-prompt") {
+      const replacement = item.savedPrompt.prompt.content;
+      const lengthError = answeringPendingQuestion
+        ? null
+        : getComposerPromptLengthValidationMessage(
+            `${snapshot.value.slice(0, trigger.rangeStart)}${replacement}${snapshot.value.slice(trigger.rangeEnd)}`,
+            m,
+          );
+      if (lengthError !== null) {
+        toastManager.add({ type: "error", title: lengthError });
+        return;
+      }
+      const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, replacement, {
+        expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+      });
+      if (applied) {
+        setComposerHighlightedItemId(null);
+      }
+      return;
+    }
     if (item.type === "skill") {
       if (snapshot.value[trigger.rangeStart] === ":") {
         if (!environmentId || !gitCwd) return;
@@ -3414,9 +3451,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     stashQueue,
     isStashMenuOpen,
+    stashMenuInitialTab,
     closeStashMenu,
     stashPulseKey,
     restoreStashEntryStable,
+    insertStashEntryCopyStable,
+    insertSavedPromptStable,
+    promoteStashEntryToSavedStable,
+    openSaveCurrentPromptDialogStable,
     deleteStashEntryStable,
     toggleStashMenuStable,
   } = useComposerStash({
@@ -3450,6 +3492,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerTrigger,
     importContextRecords,
     expandMobileComposer: expandMobileComposerStable,
+    onOpenSavePromptDialog: (initial) => setSavedPromptDialog(initial),
     editingQueuedMessage:
       activeEditingQueuedAttachments !== null && onMoveEditingQueuedMessageToStash
         ? {
@@ -3458,6 +3501,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           }
         : null,
   });
+  const editSavedPromptStable = useStableCallback((entry: (typeof visibleSavedPrompts)[number]) => {
+    closeStashMenu();
+    setSavedPromptDialog({ editing: entry });
+  });
+  const deleteSavedPromptStable = useStableCallback(
+    (entry: (typeof visibleSavedPrompts)[number]) => {
+      void deleteSavedPrompt(entry);
+    },
+  );
+  const togglePinSavedPromptStable = useStableCallback(
+    (entry: (typeof visibleSavedPrompts)[number]) => {
+      void togglePinSavedPrompt(entry);
+    },
+  );
   const hasBlockingComposerTopDrawer = pendingUserInputs.length > 0;
   const composerControlsCollapsed = isComposerCollapsedMobile;
   // The collapsed mobile web composer keeps a second controls row inside the card.
@@ -5164,6 +5221,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         </ComposerBanner.Column>
         <ComposerStashBadge
           count={stashQueue.length}
+          savedCount={visibleSavedPrompts.length}
           menuOpen={isStashMenuOpen}
           pulseKey={stashPulseKey}
           onToggleMenu={toggleStashMenuStable}
@@ -5300,6 +5358,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     environmentId={environmentId}
                     composerFormRef={composerFormRef}
                     entries={stashQueue}
+                    initialTab={stashMenuInitialTab}
+                    savedPrompts={visibleSavedPrompts}
+                    hasComposerDraft={prompt.trim().length > 0}
+                    canEditServerPrompts={canEditServerSavedPrompts}
                     stashShortcutLabel={shortcutLabelForCommand(keybindings, "composer.stash", {
                       context: {
                         terminalFocus: false,
@@ -5308,6 +5370,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       },
                     })}
                     onRestore={restoreStashEntryStable}
+                    onInsertStashCopy={insertStashEntryCopyStable}
+                    onPromoteStashEntry={promoteStashEntryToSavedStable}
+                    onInsertSavedPrompt={insertSavedPromptStable}
+                    onCreateSavedPrompt={openSaveCurrentPromptDialogStable}
+                    onEditSavedPrompt={editSavedPromptStable}
+                    onDeleteSavedPrompt={deleteSavedPromptStable}
+                    onTogglePinSavedPrompt={togglePinSavedPromptStable}
                     onDelete={deleteStashEntryStable}
                     onClose={closeStashMenu}
                   />
@@ -5642,6 +5711,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           takenNames={addingSecret.takenNames}
           onAdd={addSecret}
           close={() => setAddingSecret(null)}
+        />
+      ) : null}
+      {savedPromptDialog ? (
+        <SavedPromptDialog
+          initial={savedPromptDialog}
+          canSaveProject={canSaveProjectPrompt}
+          canSaveEnvironment={canEditServerSavedPrompts}
+          onSave={saveSavedPrompt}
+          onClose={() => setSavedPromptDialog(null)}
         />
       ) : null}
       {addProviderRequest ? (

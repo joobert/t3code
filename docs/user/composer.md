@@ -100,12 +100,15 @@ On web and desktop, select **Edit from here** under a sent message to rewind the
 
 Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory.
 
-## Prompt stash
+## Prompt stash and saved prompts
 
-On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash the current draft and its attachments (wait for uploads to finish first). Press the same shortcut in an empty composer to restore the stash (or open the stash menu if you have multiple).
+On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash the current draft and its attachments (wait for uploads to finish first). Press the same shortcut in an empty composer to restore the stash (or open the stash drawer if you have multiple).
 
-- Holds up to 100 prompts in browser storage; stashes are never auto-deleted.
+- **Temporary stashes** hold up to 100 prompts in local browser storage; stashes are never auto-deleted. Click or press `Enter` to restore and remove an entry, press `Shift+Enter` (or use the copy action) to insert a copy without removing it, or click **Save permanently** to promote a stashed prompt into your permanent library.
 - Stashes with uploaded files must be restored in their original environment. Uploads expire after 24 hours; use **Attach again** or remove expired files before sending.
+- **Saved prompts** keep reusable Markdown prompts permanently in two scopes: **Global** (saved on your device across all projects and environments) and **Project** (stored on the project's environment and synced across desktop, web, and mobile).
+- Save the current draft directly with `Cmd+Option+S` (macOS) or `Ctrl+Alt+S` (Windows/Linux), open the **Saved** tab in the Stash drawer (or **Saved Prompts** in the `+` attachment menu on mobile), or manage them in **Settings → Chat → Saved prompts**.
+- Give any saved prompt an optional shortcut (such as `review`) and type `:review` in the composer on web, desktop, or mobile to expand it inline without leaving the keyboard.
 
 ## Read replies aloud
 

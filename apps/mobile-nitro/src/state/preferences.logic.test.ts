@@ -103,6 +103,17 @@ describe("decodePreferences", () => {
           projectEnvironmentId: EnvironmentId.make("env-1"),
         },
       ],
+      savedPrompts: [
+        {
+          id: "prompt-1",
+          title: "PR review",
+          slug: "review",
+          content: "Review this PR for regressions.",
+          pinned: true,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+      ],
       workingShelfEnabled: false,
       boringSidebarEnabled: true,
       labsWarningAccepted: true,

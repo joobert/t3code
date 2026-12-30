@@ -1000,6 +1000,18 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("command menu dollar $ slash /")],
   },
   {
+    id: "saved-prompts-global",
+    title: msg("Global saved prompts"),
+    to: "/settings/chat",
+    searchTerms: [msg("stash prompt library snippets templates reusable shortcut colon :")],
+  },
+  {
+    id: "saved-prompts-project",
+    title: msg("Project saved prompts"),
+    to: "/settings/chat",
+    searchTerms: [msg("stash prompt library snippets templates reusable project shared colon :")],
+  },
+  {
     id: "composer-rich-text",
     title: msg("Rich text composer"),
     to: "/settings/chat",

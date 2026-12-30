@@ -174,6 +174,8 @@ import { showAlert } from "../../ui/uikit.ts";
 import { openAttachment } from "../files/openAttachment.ts";
 import { AttachButton, AttachmentStrip, CompactAttachments } from "./AttachmentStrip.tsx";
 import { confirmSecurePaste, storePastedKeys } from "./composerSecret.ts";
+import { appendPromptToComposer } from "@t3tools/client-runtime/saved-prompts";
+import { openComposerSavedPromptsSheet } from "./ComposerSavedPromptsSheet.tsx";
 import { openComposerSecretSheet } from "./ComposerSecretSheet.tsx";
 import { fillPendingSecretRequest } from "./AgentRequestCards.tsx";
 import {
@@ -1774,11 +1776,23 @@ export const Composer = memo(function Composer(props: {
     }
   };
 
+  const openSavedPrompts = () => {
+    openComposerSavedPromptsSheet({
+      environmentId,
+      projectId: project?.id ?? null,
+      draftText: draftRef.current,
+      onInsert: (content) => {
+        const next = appendPromptToComposer(draftRef.current, content);
+        replaceDraft(next, next.length);
+      },
+    });
+  };
   const attachButton = (
     <AttachButton
       size={BUTTON}
       enabled={editable}
       supportsFiles={supportsFiles}
+      onOpenSavedPrompts={openSavedPrompts}
       {...(canAddSecret ? { onAddSecret: addSecret } : {})}
       onPick={(source) =>
         void pickDraftAttachments({

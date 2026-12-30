@@ -60,6 +60,11 @@ import {
   scoreQueryMatch,
 } from "@t3tools/shared/searchRanking";
 import {
+  savedPromptPreview,
+  searchSavedPrompts,
+  type ScopedSavedPrompt,
+} from "@t3tools/client-runtime/saved-prompts";
+import {
   providerSkillHasFile,
   providerSkillInstructions,
   dedupeProviderSkillsByName,
@@ -350,6 +355,7 @@ export function useComposerCommandMenu({
   onForkLatest,
   offersSideChat = false,
   onAddSecret,
+  savedPrompts,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -383,6 +389,7 @@ export function useComposerCommandMenu({
   readonly offersSideChat?: boolean;
   /** `/secret` opens the add-secret sheet, which inserts where the command was typed. */
   readonly onAddSecret?: (target: ComposerDraftInsertion) => void;
+  readonly savedPrompts?: ReadonlyArray<ScopedSavedPrompt>;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -562,21 +569,37 @@ export function useComposerCommandMenu({
     }
 
     if (trigger.kind === "skill") {
+      const isColon = draftMessage[trigger.rangeStart] === ":";
+      const savedPromptItems: ComposerCommandItem[] =
+        isColon && savedPrompts && savedPrompts.length > 0
+          ? searchSavedPrompts(savedPrompts, trigger.query, { limit: 15 }).map((entry) => ({
+              id: `saved-prompt:${entry.scope}:${entry.prompt.id}`,
+              type: "saved-prompt" as const,
+              savedPrompt: entry,
+              label: entry.prompt.slug ? `:${entry.prompt.slug}` : entry.prompt.title,
+              description: entry.prompt.slug
+                ? `${entry.prompt.title}: ${savedPromptPreview(entry.prompt.content, 70)}`
+                : savedPromptPreview(entry.prompt.content, 90),
+            }))
+          : [];
       const enabledSkills = dedupeProviderSkillsByName(
         skills.filter(isProviderSkillUserInvocable),
-      ).filter((skill) => draftMessage[trigger.rangeStart] !== ":" || providerSkillHasFile(skill));
+      ).filter((skill) => !isColon || providerSkillHasFile(skill));
       const normalizedQuery = providerSkillSearchText(
         normalizeSearchQuery(trigger.query, { trimLeadingPattern: /^\p{Sc}+/u }),
       );
 
       if (!normalizedQuery) {
-        return enabledSkills.slice(0, 20).map((skill) => ({
-          id: `skill:${skill.name}`,
-          type: "skill" as const,
-          skill,
-          label: skill.displayName ?? skill.name,
-          description: skill.shortDescription ?? skill.description ?? "",
-        }));
+        return [
+          ...savedPromptItems,
+          ...enabledSkills.slice(0, 20).map((skill) => ({
+            id: `skill:${skill.name}`,
+            type: "skill" as const,
+            skill,
+            label: skill.displayName ?? skill.name,
+            description: skill.shortDescription ?? skill.description ?? "",
+          })),
+        ];
       }
 
       const ranked: Array<{
@@ -637,13 +660,16 @@ export function useComposerCommandMenu({
         }
       }
 
-      return ranked.map(({ item: skill }) => ({
-        id: `skill:${skill.name}`,
-        type: "skill" as const,
-        skill,
-        label: skill.displayName ?? skill.name,
-        description: skill.shortDescription ?? skill.description ?? "",
-      }));
+      return [
+        ...savedPromptItems,
+        ...ranked.map(({ item: skill }) => ({
+          id: `skill:${skill.name}`,
+          type: "skill" as const,
+          skill,
+          label: skill.displayName ?? skill.name,
+          description: skill.shortDescription ?? skill.description ?? "",
+        })),
+      ];
     }
 
     if (trigger.kind === "path") {
@@ -785,6 +811,23 @@ export function useComposerCommandMenu({
         !isTriggerAtPromptStart(text, active)
       )
         return;
+    }
+    if (item.type === "saved-prompt") {
+      const next = replaceTextRange(
+        text,
+        active.rangeStart,
+        active.rangeEnd,
+        item.savedPrompt.prompt.content,
+      );
+      if (!assistantCitationDraftWithinLimit(next.text)) {
+        Dialog.alert(
+          gt`This saved prompt would make the message too long to send. Shorten the draft or choose a shorter prompt.`,
+        );
+        return;
+      }
+      setSelection({ start: next.cursor, end: next.cursor });
+      onChangeDraftMessage(next.text);
+      return;
     }
     if (item.type === "skill" && text[active.rangeStart] === ":") {
       if (!environmentId || !projectCwd || !ownerKey) return;

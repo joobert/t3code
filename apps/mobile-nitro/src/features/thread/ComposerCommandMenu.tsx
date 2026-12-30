@@ -102,7 +102,14 @@ import { peerLinkEnvironment } from "../../state/peerLinks.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { providerWorkspaceSnapshotRefresh } from "../../state/providerWorkspace.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { useEnvironmentScope } from "../../state/server.ts";
+import {
+  resolveVisibleSavedPrompts,
+  savedPromptPreview,
+  searchSavedPrompts,
+  type ScopedSavedPrompt,
+} from "@t3tools/client-runtime/saved-prompts";
+import { preferencesAtom } from "../../state/preferences.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import {
   environmentProjects,
   environmentThreadDetails,
@@ -112,6 +119,7 @@ import { fileIconName, Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { type Theme, useTheme } from "../../ui/theme.ts";
 import { showAlert } from "../../ui/uikit.ts";
+import { assistantCitationDraftWithinLimit } from "./assistantCitationHelpers.ts";
 import { useComposerLocalCommands } from "./composerLocalCommands.ts";
 
 // apps/mobile's useComposerPathSearch.
@@ -146,6 +154,13 @@ type CommandItem =
       readonly id: string;
       readonly type: "skill";
       readonly skill: ServerProviderSkill;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      readonly type: "saved-prompt";
+      readonly savedPrompt: ScopedSavedPrompt;
       readonly label: string;
       readonly description: string;
     }
@@ -494,6 +509,8 @@ function replacementFor(item: CommandItem): string {
       return `${serializeComposerFileLink(item.path)} `;
     case "skill":
       return `$${item.skill.name} `;
+    case "saved-prompt":
+      return item.savedPrompt.prompt.content;
     case "provider-slash-command":
       return `/${item.command.name} `;
     case "model":
@@ -667,6 +684,9 @@ function ItemIcon(props: { readonly item: CommandItem; readonly theme: Theme }) 
     return <Icon name={status.icon} size={14} color={toneColor(theme, status.tone)} />;
   }
   if (item.type === "thread") return <Icon name="text.bubble" size={14} color={theme.iconSubtle} />;
+  if (item.type === "saved-prompt") {
+    return <Icon name="bookmark" size={14} color={theme.iconSubtle} />;
+  }
   if (item.type === "environment") {
     return <Icon name={MACHINE_SYMBOLS[item.machine]} size={14} color={theme.iconSubtle} />;
   }
@@ -849,6 +869,32 @@ function MenuPopover(props: {
       link.label,
     ]),
   );
+  const preferences = useAtomValue(preferencesAtom);
+  const serverSettings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const savedPromptItems: CommandItem[] =
+    trigger.kind === "skill" && props.expandsSkillText
+      ? searchSavedPrompts(
+          resolveVisibleSavedPrompts({
+            globalPrompts: preferences.savedPrompts,
+            projectPrompts:
+              props.projectId !== null
+                ? serverSettings?.projectSettingsOverrides[props.projectId]?.projectSavedPrompts
+                : undefined,
+            environmentPrompts: serverSettings?.projectSavedPrompts,
+            projectId: props.projectId,
+          }),
+          trigger.query,
+          { limit: 15 },
+        ).map((entry) => ({
+          id: `saved-prompt:${entry.scope}:${entry.prompt.id}`,
+          type: "saved-prompt" as const,
+          savedPrompt: entry,
+          label: entry.prompt.slug ? `:${entry.prompt.slug}` : entry.prompt.title,
+          description: entry.prompt.slug
+            ? `${entry.prompt.title}: ${savedPromptPreview(entry.prompt.content, 70)}`
+            : savedPromptPreview(entry.prompt.content, 90),
+        }))
+      : [];
   const results: CommandItem[] =
     trigger.kind === "slash-command"
       ? slashItems({
@@ -862,7 +908,10 @@ function MenuPopover(props: {
           resolve: m,
         })
       : trigger.kind === "skill"
-        ? skillItems(trigger, props.provider, props.cwd, props.expandsSkillText)
+        ? [
+            ...savedPromptItems,
+            ...skillItems(trigger, props.provider, props.cwd, props.expandsSkillText),
+          ]
         : trigger.kind === "pull-request"
           ? pullRequestSearch.entries.map((entry): CommandItem => ({
               id: `pr:${entry.projectId}:${threadPullRequestKeyOf(entry)}`,
@@ -983,6 +1032,22 @@ function MenuPopover(props: {
           return;
         }
         break;
+      case "saved-prompt": {
+        const current = readComposerDraft(props.draftKey).text;
+        const nextText = `${current.slice(0, trigger.rangeStart)}${item.savedPrompt.prompt.content}${current.slice(trigger.rangeEnd)}`;
+        if (!assistantCitationDraftWithinLimit(nextText)) {
+          void showAlert(
+            m(msg("Prompt too long")),
+            m(
+              msg(
+                "This saved prompt would make the message too long to send. Shorten the draft or choose a shorter prompt.",
+              ),
+            ),
+          );
+          return;
+        }
+        break;
+      }
       default:
         break;
     }

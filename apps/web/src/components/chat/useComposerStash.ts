@@ -84,6 +84,14 @@ import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread
 import { isInsideRestingComposerControlScope } from "./composerEventScope";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { isSideChatCommandTarget, isSideChatShortcutTarget } from "./useChatShortcuts";
+import {
+  appendPromptToComposer,
+  stripTransientPromptContextForSave,
+  type ScopedSavedPrompt,
+} from "@t3tools/client-runtime/saved-prompts";
+import { getComposerPromptLengthValidationMessage } from "./composerSubmission";
+import type { SavedPromptDialogInitial } from "./SavedPromptDialog";
+import type { StashDrawerTab } from "./ComposerStashMenu";
 import { useStableCallback } from "../../hooks/useStableCallback";
 
 const OPEN_MODAL_DIALOG_SELECTOR =
@@ -130,6 +138,8 @@ export function useComposerStash(input: {
     threadDraftTarget?: ChatComposerProps["composerDraftTarget"],
   ) => ReadonlyMap<string, string>;
   readonly expandMobileComposer: () => void;
+  /** Optional saved prompt dialog opener, used for `composer.savePrompt` and promoting stashes. */
+  readonly onOpenSavePromptDialog?: (initial: SavedPromptDialogInitial) => void;
   /** Set while the composer edits a queued message: stashing moves that message to the stash. */
   readonly editingQueuedMessage?: {
     /** False when the queued message has attachments or context records the stash cannot hold. */
@@ -168,6 +178,7 @@ export function useComposerStash(input: {
     setComposerTrigger,
     importContextRecords,
     expandMobileComposer,
+    onOpenSavePromptDialog,
     editingQueuedMessage,
   } = input;
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
@@ -194,8 +205,11 @@ export function useComposerStash(input: {
   const [openMenuAnchor, setOpenMenuAnchor] = useState<{
     readonly prompt: string;
     readonly composerMenuOpen: boolean;
+    readonly initialTab?: StashDrawerTab;
   } | null>(null);
   const closeStashMenu = () => setOpenMenuAnchor(null);
+  const openStashMenu = (initialTab?: StashDrawerTab) =>
+    setOpenMenuAnchor({ prompt, composerMenuOpen, ...(initialTab ? { initialTab } : {}) });
   const toggleOpen = () =>
     setOpenMenuAnchor((current) => (current === null ? { prompt, composerMenuOpen } : null));
   if (openMenuAnchor !== null) {
@@ -240,8 +254,22 @@ export function useComposerStash(input: {
   });
 
   const currentEnvironment = useStableCallback(() => environmentId);
-  const restoreStashEntry = async (menuEntry: PromptStashEntry) => {
+  const restoreStashEntry = async (
+    menuEntry: PromptStashEntry,
+    options?: { readonly keepInStash?: boolean },
+  ) => {
+    const keepInStash = options?.keepInStash === true;
     const filesToVerify = menuEntry.files ?? [];
+    if (keepInStash && filesToVerify.length > 0) {
+      toastManager.add({
+        type: "info",
+        title: m(msg("Restore stashes with uploaded files directly")),
+        description: m(
+          msg("Press Enter or click to restore this prompt so its uploaded files stay linked."),
+        ),
+      });
+      return;
+    }
     if (
       (menuEntry.secretEnvironmentId !== undefined &&
         menuEntry.secretEnvironmentId !== environmentId) ||
@@ -324,9 +352,17 @@ export function useComposerStash(input: {
       return;
     }
 
-    const { entry, durable } = takeStashEntry(menuEntry.id);
+    const { entry, durable } = keepInStash
+      ? {
+          entry:
+            usePromptStashStore
+              .getState()
+              .entries.find((candidate) => candidate.id === menuEntry.id) ?? null,
+          durable: true,
+        }
+      : takeStashEntry(menuEntry.id);
     if (!entry) return;
-    if (!durable) {
+    if (!keepInStash && !durable) {
       toastManager.add({
         type: "warning",
         title: m(msg("Restored prompt may reappear in the stash")),
@@ -478,7 +514,7 @@ export function useComposerStash(input: {
       }
       // A non-durable take can resurrect the stash entry after a reload;
       // deleting these uploads would leave it pointing at nothing.
-      if (durable) {
+      if (!keepInStash && durable) {
         for (const file of duplicateFiles) {
           releasePersistedAttachmentUpload({
             id: file.id,
@@ -614,6 +650,90 @@ export function useComposerStash(input: {
     }
   };
   const restoreStashEntryStable = useStableCallback(restoreStashEntry);
+
+  const insertStashEntryCopyStable = useStableCallback((entry: PromptStashEntry) => {
+    void restoreStashEntry(entry, { keepInStash: true });
+  });
+
+  const insertSavedPrompt = (entry: ScopedSavedPrompt) => {
+    if (pendingUserInputs.length > 0 || activePendingProgress !== null) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Insert this prompt after the agent's question is answered.")),
+      });
+      return;
+    }
+    closeStashMenu();
+    const currentPrompt = promptRef.current;
+    const nextPrompt = appendPromptToComposer(currentPrompt, entry.prompt.content);
+    const lengthError = getComposerPromptLengthValidationMessage(nextPrompt, m);
+    if (lengthError !== null) {
+      toastManager.add({ type: "error", title: lengthError });
+      return;
+    }
+    if (nextPrompt !== currentPrompt) {
+      promptRef.current = nextPrompt;
+      setComposerDraftPrompt(composerDraftTarget, nextPrompt);
+      setComposerCursor(collapseExpandedComposerCursor(nextPrompt, nextPrompt.length));
+      setComposerTrigger(null);
+      window.requestAnimationFrame(() => {
+        composerEditorRef.current?.focusAtEnd();
+      });
+    }
+  };
+  const insertSavedPromptStable = useStableCallback(insertSavedPrompt);
+
+  const promoteStashEntryToSavedStable = useStableCallback((entry: PromptStashEntry) => {
+    if (!onOpenSavePromptDialog) return;
+    closeStashMenu();
+    const { content, strippedCount } = stripTransientPromptContextForSave(entry.prompt);
+    const hasAttachments = entry.attachments.length + (entry.files?.length ?? 0) > 0;
+    const hasChips = strippedCount > 0;
+    const strippedNotice =
+      hasAttachments && hasChips
+        ? m(
+            msg(
+              "Permanent prompts store reusable text only; attached files, images, and inline context chips were omitted.",
+            ),
+          )
+        : hasAttachments
+          ? m(
+              msg(
+                "Permanent prompts store reusable text only; attached files and images were omitted.",
+              ),
+            )
+          : hasChips
+            ? m(
+                msg(
+                  "Permanent prompts store reusable text only; inline context chips were omitted.",
+                ),
+              )
+            : undefined;
+    onOpenSavePromptDialog({
+      initialContent: content,
+      ...(strippedNotice ? { strippedNotice } : {}),
+    });
+  });
+
+  const openSaveCurrentPromptDialogStable = useStableCallback((fromDraft = true) => {
+    if (!onOpenSavePromptDialog) return;
+    closeStashMenu();
+    if (!fromDraft) {
+      onOpenSavePromptDialog({});
+      return;
+    }
+    const { content, strippedCount } = stripTransientPromptContextForSave(promptRef.current);
+    onOpenSavePromptDialog({
+      initialContent: content,
+      ...(strippedCount > 0
+        ? {
+            strippedNotice: m(
+              msg("Permanent prompts store reusable text only; inline context chips were omitted."),
+            ),
+          }
+        : {}),
+    });
+  });
 
   const deleteStashEntry = (entry: PromptStashEntry) => {
     const { entry: removed, durable } = takeStashEntry(entry.id);
@@ -962,6 +1082,26 @@ export function useComposerStash(input: {
     if (editingQueuedMessage && !editingQueuedMessage.canMoveToStash) return;
     void stashCurrentPromptStable();
   });
+  const handleSavePromptShortcut = useStableCallback((event: KeyboardEvent) => {
+    if (!onOpenSavePromptDialog) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (isCommandPaletteOpen(view) || isRevertingCheckpoint()) return;
+    if (isContextMenuOpen() || view.document.querySelector(OPEN_MODAL_DIALOG_SELECTOR) !== null)
+      return;
+    if (!embedded && view.document.querySelector(OPEN_SHEET_SELECTOR) !== null) return;
+    if (embedded && !isSideChatCommandTarget(event.target)) return;
+    if (
+      event.target instanceof Element &&
+      isEditableFocused(event.target) &&
+      event.target.closest('[data-testid="composer-editor"]') === null &&
+      !isInsideRestingComposerControlScope(event.target)
+    ) {
+      return;
+    }
+    openSaveCurrentPromptDialogStable(promptRef.current.trim().length > 0);
+  });
   // Capture phase while the composer is mounted, so Mod+S never reaches the browser's save
   // dialog even when a focused widget (the model picker search) stops the key.
   const hiddenThread = use(HiddenThreadContext);
@@ -977,7 +1117,10 @@ export function useComposerStash(input: {
   useEffect(() => {
     if (hiddenThread) return;
     return registerCommands(
-      { "composer.stash": handleStashShortcut },
+      {
+        "composer.stash": handleStashShortcut,
+        "composer.savePrompt": handleSavePromptShortcut,
+      },
       {
         capture: true,
         view,
@@ -986,14 +1129,27 @@ export function useComposerStash(input: {
         when: (event) => isSideChatShortcutTarget(event.target) === embedded,
       },
     );
-  }, [embedded, hiddenThread, handleStashShortcut, readShortcutContext, view]);
+  }, [
+    embedded,
+    hiddenThread,
+    handleStashShortcut,
+    handleSavePromptShortcut,
+    readShortcutContext,
+    view,
+  ]);
 
   return {
     stashQueue,
     isStashMenuOpen: openMenuAnchor !== null,
+    stashMenuInitialTab: openMenuAnchor?.initialTab,
+    openStashMenu,
     closeStashMenu,
     stashPulseKey,
     restoreStashEntryStable,
+    insertStashEntryCopyStable,
+    insertSavedPromptStable,
+    promoteStashEntryToSavedStable,
+    openSaveCurrentPromptDialogStable,
     deleteStashEntryStable,
     toggleStashMenuStable,
   };

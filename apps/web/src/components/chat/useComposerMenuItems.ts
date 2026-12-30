@@ -32,6 +32,11 @@ import type { ComposerTrigger } from "../../composer-logic";
 import type { DraftId } from "../../composerDraftStore";
 import { basenameOfPath } from "../../pierre-icons";
 import {
+  savedPromptPreview,
+  searchSavedPrompts,
+  type ScopedSavedPrompt,
+} from "@t3tools/client-runtime/saved-prompts";
+import {
   dedupeSlashMenuItems,
   getProviderSkillsForSlashMenu,
   getProviderSlashCommandsForSlashMenu,
@@ -93,6 +98,8 @@ export function useComposerMenuItems({
   selectedProviderSlashCommands,
   showSkillsInSlashMenu,
   workspaceSkillsScanning,
+  savedPrompts,
+  isColonTrigger,
   questionAttachmentTarget,
   modelMentions,
 }: {
@@ -116,6 +123,8 @@ export function useComposerMenuItems({
   readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
   readonly showSkillsInSlashMenu: boolean;
   readonly workspaceSkillsScanning: boolean;
+  readonly savedPrompts?: ReadonlyArray<ScopedSavedPrompt>;
+  readonly isColonTrigger?: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
@@ -392,7 +401,22 @@ export function useComposerMenuItems({
       return dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));
     }
     if (composerTrigger.kind === "skill") {
-      return searchProviderSkills(selectedProviderSkills, composerTrigger.query).map((skill) => ({
+      const savedPromptItems: ComposerCommandItem[] =
+        isColonTrigger && savedPrompts && savedPrompts.length > 0
+          ? searchSavedPrompts(savedPrompts, composerTrigger.query, { limit: 15 }).map((entry) => ({
+              id: `saved-prompt:${entry.scope}:${entry.prompt.id}`,
+              type: "saved-prompt" as const,
+              savedPrompt: entry,
+              label: entry.prompt.slug ? `:${entry.prompt.slug}` : entry.prompt.title,
+              description: entry.prompt.slug
+                ? `${entry.prompt.title}: ${savedPromptPreview(entry.prompt.content, 70)}`
+                : savedPromptPreview(entry.prompt.content, 90),
+            }))
+          : [];
+      const skillItems: ComposerCommandItem[] = searchProviderSkills(
+        selectedProviderSkills,
+        composerTrigger.query,
+      ).map((skill) => ({
         id: `skill:${selectedProvider}:${skill.name}`,
         type: "skill" as const,
         provider: selectedProvider,
@@ -403,6 +427,7 @@ export function useComposerMenuItems({
           skill.description ??
           (skill.scope ? gt`${{ scope: skill.scope }} skill` : gt`Run provider skill`),
       }));
+      return [...savedPromptItems, ...skillItems];
     }
     if (
       composerTrigger.kind === "pull-request" &&

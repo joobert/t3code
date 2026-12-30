@@ -15,6 +15,11 @@ const MEDIA_MENU_ACTIONS: MenuAction[] = [
 ];
 const FILES_MENU_ACTION: MenuAction = { id: "files", title: msg("Choose Files"), image: "folder" };
 const SECRET_MENU_ACTION: MenuAction = { id: "secret", title: msg("Add Secret"), image: "lock" };
+const SAVED_PROMPTS_MENU_ACTION: MenuAction = {
+  id: "saved-prompts",
+  title: msg("Saved Prompts"),
+  image: "bookmark",
+};
 
 export function ComposerAttachmentButton(props: {
   readonly disabled?: boolean;
@@ -25,6 +30,8 @@ export function ComposerAttachmentButton(props: {
   readonly onPickFiles?: () => Promise<void>;
   /** Present when the environment can keep a key out of chat. */
   readonly onAddSecret?: () => void;
+  /** Opens the saved prompts picker and editor sheet. */
+  readonly onOpenSavedPrompts?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -52,6 +59,7 @@ export function ComposerAttachmentButton(props: {
   const actions = [
     ...MEDIA_MENU_ACTIONS,
     ...(props.supportsFiles && props.onPickFiles ? [FILES_MENU_ACTION] : []),
+    ...(props.onOpenSavedPrompts ? [SAVED_PROMPTS_MENU_ACTION] : []),
     ...(props.onAddSecret ? [SECRET_MENU_ACTION] : []),
   ];
 
@@ -82,6 +90,8 @@ export function ComposerAttachmentButton(props: {
               void props.onPickFiles?.();
             } else if (nativeEvent.event === "secret") {
               props.onAddSecret?.();
+            } else if (nativeEvent.event === "saved-prompts") {
+              props.onOpenSavedPrompts?.();
             }
           }}
         >

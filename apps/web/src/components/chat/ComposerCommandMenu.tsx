@@ -1,4 +1,5 @@
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+import type { ScopedSavedPrompt } from "@t3tools/client-runtime/saved-prompts";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
   resolveProviderSkillSourceKind,
@@ -12,9 +13,12 @@ import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import {
   BlocksIcon,
+  BookmarkIcon,
   FolderIcon,
+  GlobeIcon,
   MessagesSquareIcon,
   PackageIcon,
+  ServerIcon,
   SettingsIcon,
   UserRoundIcon,
   type LucideIcon,
@@ -72,6 +76,13 @@ export type ComposerCommandItem =
       type: "skill";
       provider: ProviderDriverKind;
       skill: ServerProviderSkill;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      type: "saved-prompt";
+      savedPrompt: ScopedSavedPrompt;
       label: string;
       description: string;
     }
@@ -366,6 +377,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
+      {props.item.type === "saved-prompt" ? (
+        <BookmarkIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
       {props.item.type === "environment" ? (
         <EnvironmentMachineIcon
           kind={props.item.machine}
@@ -423,6 +437,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             kind={skillSourceKind}
             showSkillSuffix={props.triggerKind === "skill"}
           />
+        ) : null}
+        {props.item.type === "saved-prompt" ? (
+          <SavedPromptScopeBadge scope={props.item.savedPrompt.scope} />
         ) : null}
       </span>
     </CommandItem>
@@ -488,6 +505,24 @@ function SkillSourceBadge(props: { kind: ProviderSkillSourceKind; showSkillSuffi
     <Badge className="ms-auto" variant="secondary">
       <Icon aria-hidden="true" className="text-current" />
       {m(props.showSkillSuffix ? labels.skillLabel : labels.label)}
+    </Badge>
+  );
+}
+
+function SavedPromptScopeBadge(props: { scope: ScopedSavedPrompt["scope"] }) {
+  const gt = useGT();
+  const Icon =
+    props.scope === "project" ? FolderIcon : props.scope === "environment" ? ServerIcon : GlobeIcon;
+  const label =
+    props.scope === "project"
+      ? gt`Project Prompt`
+      : props.scope === "environment"
+        ? gt`Shared Prompt`
+        : gt`Global Prompt`;
+  return (
+    <Badge className="ms-auto" variant="secondary">
+      <Icon aria-hidden="true" className="text-current" />
+      {label}
     </Badge>
   );
 }

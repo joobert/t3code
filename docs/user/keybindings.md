@@ -21,6 +21,8 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 | Pick permissions            | `mod+shift+a`   |                                                                                                                                          |
 | Pick workspace mode         | `mod+shift+x`   | `mod+shift+l` reuses the previous worktree directly.                                                                                     |
 | Pick Git branch             | `mod+shift+g`   |                                                                                                                                          |
+| Stash or restore draft      | `mod+s`         | Stashes the current draft; in an empty composer restores the stash or opens the Stash/Saved drawer.                                      |
+| Save prompt permanently     | `mod+alt+s`     | Opens the Save prompt dialog (prefilled with the current draft) for Global or Project reuse.                                             |
 
 Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
 
